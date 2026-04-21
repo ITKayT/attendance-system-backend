@@ -1,0 +1,1 @@
+ # BaseResponse<T>, PaginatedResponse<T>
