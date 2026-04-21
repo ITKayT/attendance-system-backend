@@ -1,1 +1,1 @@
-print("Hello, world")
+# Entry point FastAPI
