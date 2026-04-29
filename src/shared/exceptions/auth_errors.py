@@ -36,3 +36,19 @@ class AuthInvalidToken(AuthError):
 			message="Invalid or expired token",
 			error_code="AUTH_INVALID_TOKEN",
 		)
+
+
+class AuthApiKeyMissing(AuthError):
+	def __init__(self) -> None:
+		super().__init__(
+			message="AI service key missing",
+			error_code="AUTH_AI_SERVICE_KEY_MISSING",
+		)
+
+
+class AuthApiKeyInvalid(AuthError):
+	def __init__(self) -> None:
+		super().__init__(
+			message="AI service key invalid",
+			error_code="AUTH_AI_SERVICE_KEY_INVALID",
+		)
