@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from modules.auth.routes import router as auth_router
+from shared.exceptions.handlers import register_exception_handlers
 
 
 def create_app() -> FastAPI:
@@ -21,6 +22,7 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
     
+    register_exception_handlers(app)
     app.include_router(auth_router)
     
     return app
