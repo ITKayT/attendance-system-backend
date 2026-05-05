@@ -13,8 +13,12 @@ class LoginResponse(BaseModel):
     success: bool
     message: str
     token: str | None = None
+    username: str | None = None
+    role: str | None = None
 
 
 class TokenData(BaseModel):
     """Schema for token data"""
     username: str
+    role: str
+    token: str

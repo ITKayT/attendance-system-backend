@@ -14,15 +14,17 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 @router.post("/login", response_model=LoginResponse)
 async def login(credentials: LoginRequest) -> LoginResponse:
-    token = AuthService.authenticate(credentials.username, credentials.password)
+    token_data = AuthService.authenticate(credentials.username, credentials.password)
     
-    if not token:
+    if not token_data:
         raise AuthInvalidCredentials()
     
     return LoginResponse(
         success=True,
         message="Login successful",
-        token=token
+        token=token_data.token,
+        username=token_data.username,
+        role=token_data.role,
     )
 
 @router.post("/logout")
@@ -55,4 +57,8 @@ async def verify_token(authorization: Optional[str] = Header(None)) -> dict:
     if not username:
         raise AuthInvalidToken()
     
-    return {"success": True, "username": username}
+    return {
+        "success": True,
+        "username": username.username,
+        "role": username.role,
+    }

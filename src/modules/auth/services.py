@@ -2,40 +2,73 @@ import secrets
 from datetime import datetime, timedelta
 from typing import Optional
 
+from sqlalchemy.orm import sessionmaker
+
+from shared.config.environment import load_environment
+from shared.database.connection import get_database_engine
+from shared.database.models.accounts import AdminAccount
+
+from .schemas import TokenData
+
 
 class AuthService:
-    
-    DEFAULT_USERNAME = "admin"
-    DEFAULT_PASSWORD = "123456"
-    
     tokens = {}
-    
+
+    @staticmethod
+    def _normalize_role(role_value: object) -> str:
+        if role_value is None:
+            return ""
+        return str(role_value)
+
     @classmethod
-    def authenticate(cls, username: str, password: str) -> Optional[str]:
-        if username == cls.DEFAULT_USERNAME and password == cls.DEFAULT_PASSWORD:
-            # Generate a simple token
+    def _get_session(cls):
+        load_environment()
+        engine = get_database_engine()
+        SessionLocal = sessionmaker(bind=engine)
+        return SessionLocal()
+
+    @classmethod
+    def authenticate(cls, username: str, password: str) -> Optional[TokenData]:
+        with cls._get_session() as session:
+            account = (
+                session.query(AdminAccount)
+                .filter(AdminAccount.username == username)
+                .one_or_none()
+            )
+
+            if not account or not account.is_active:
+                return None
+
+            if account.password_hash != password:
+                return None
+
             token = secrets.token_urlsafe(32)
-            # Store token with timestamp
+            role_value = cls._normalize_role(account.role)
             cls.tokens[token] = {
-                "username": username,
+                "username": account.username,
+                "role": role_value,
                 "created_at": datetime.now(),
-                "expires_at": datetime.now() + timedelta(minutes=60)
+                "expires_at": datetime.now() + timedelta(minutes=60),
             }
-            return token
-        return None
-    
+
+            return TokenData(username=account.username, role=role_value, token=token)
+
     @classmethod
-    def verify_token(cls, token: str) -> Optional[str]:
+    def verify_token(cls, token: str) -> Optional[TokenData]:
         if token not in cls.tokens:
             return None
-        
+
         token_data = cls.tokens[token]
         if datetime.now() > token_data["expires_at"]:
             del cls.tokens[token]
             return None
-        
-        return token_data["username"]
-    
+
+        return TokenData(
+            username=token_data["username"],
+            role=token_data.get("role", ""),
+            token=token,
+        )
+
     @classmethod
     def logout(cls, token: str) -> bool:
         if token in cls.tokens:
