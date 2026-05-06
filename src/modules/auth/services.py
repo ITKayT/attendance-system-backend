@@ -44,14 +44,21 @@ class AuthService:
 
             token = secrets.token_urlsafe(32)
             role_value = cls._normalize_role(account.role)
+            full_name = account.employee.full_name if account.employee else None
             cls.tokens[token] = {
                 "username": account.username,
                 "role": role_value,
+                "full_name": full_name,
                 "created_at": datetime.now(),
                 "expires_at": datetime.now() + timedelta(minutes=60),
             }
 
-            return TokenData(username=account.username, role=role_value, token=token)
+            return TokenData(
+                username=account.username,
+                role=role_value,
+                token=token,
+                full_name=full_name,
+            )
 
     @classmethod
     def verify_token(cls, token: str) -> Optional[TokenData]:
@@ -67,6 +74,7 @@ class AuthService:
             username=token_data["username"],
             role=token_data.get("role", ""),
             token=token,
+            full_name=token_data.get("full_name"),
         )
 
     @classmethod

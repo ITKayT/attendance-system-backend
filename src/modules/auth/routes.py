@@ -25,6 +25,7 @@ async def login(credentials: LoginRequest) -> LoginResponse:
         token=token_data.token,
         username=token_data.username,
         role=token_data.role,
+        full_name=token_data.full_name,
     )
 
 @router.post("/logout")
@@ -43,7 +44,7 @@ async def logout(authorization: Optional[str] = Header(None)) -> dict:
     raise AuthInvalidToken()
 
 
-@router.get("/verify")
+@router.get("/get-user")
 async def verify_token(authorization: Optional[str] = Header(None)) -> dict:
     if not authorization:
         raise AuthHeaderMissing()
@@ -61,4 +62,5 @@ async def verify_token(authorization: Optional[str] = Header(None)) -> dict:
         "success": True,
         "username": username.username,
         "role": username.role,
+        "full_name": username.full_name,
     }

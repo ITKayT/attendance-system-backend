@@ -15,6 +15,7 @@ class LoginResponse(BaseModel):
     token: str | None = None
     username: str | None = None
     role: str | None = None
+    full_name: str | None = None
 
 
 class TokenData(BaseModel):
@@ -22,3 +23,4 @@ class TokenData(BaseModel):
     username: str
     role: str
     token: str
+    full_name: str | None = None
