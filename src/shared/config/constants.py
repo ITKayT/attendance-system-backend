@@ -1,0 +1,3 @@
+APP_NAME = "Attendance System API"
+APP_VERSION = "1.0.0"
+DEFAULT_LOG_LEVEL = "INFO"
