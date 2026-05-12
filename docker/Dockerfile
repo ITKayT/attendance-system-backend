@@ -34,10 +34,6 @@ ENV PATH=/root/.local/bin:$PATH \
 # Copy application code
 COPY src /app
 
-# Copy entrypoint script outside /app so bind mounts do not hide it
-COPY docker/entrypoint.sh /entrypoint.sh
-RUN chmod +x /entrypoint.sh
-
 # Expose port
 EXPOSE 7000
 
@@ -45,5 +41,13 @@ EXPOSE 7000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:7000/health')" || exit 1
 
-# Run application with entrypoint script
-ENTRYPOINT ["/entrypoint.sh"]
+# Run application with inline commands
+CMD sh -c "echo 'Waiting for PostgreSQL to be ready...' && \
+    while ! pg_isready -h postgres -p 5432 -U postgres > /dev/null 2>&1; do sleep 1; done && \
+    echo 'PostgreSQL is ready!' && \
+    echo 'Creating database schema...' && \
+    python scripts/create_schema.py --echo-sql && \
+    echo 'Inserting sample data...' && \
+    python scripts/insert_sample_data.py && \
+    echo 'Starting FastAPI server...' && \
+    exec uvicorn app:app --host 0.0.0.0 --port 7000"
