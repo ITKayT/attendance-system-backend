@@ -49,37 +49,37 @@ def main() -> int:
 	start_at = datetime.now().replace(microsecond=0) + timedelta(hours=1)
 	end_at = start_at + timedelta(minutes=45)
 	payload = {
-		"event_code": f"MTG-API-{datetime.now().strftime('%Y%m%d%H%M%S')}",
-		"title": "API Test Meeting",
+		"event_code": f"EVT-API-{datetime.now().strftime('%Y%m%d%H%M%S')}",
+		"title": "API Test Event",
 		"start_at": start_at.isoformat(),
 		"end_at": end_at.isoformat(),
 		"room_id": "11111111-1111-1111-1111-111111111111",
 	}
 
 	print_response("List rooms", request_json("GET", "/meeting-rooms"))
-	print_response("List meetings", request_json("GET", "/meeting-rooms/meetings"))
+	print_response("List events", request_json("GET", "/meeting-rooms/events"))
 
-	created = request_json("POST", "/meeting-rooms/meetings", payload)
-	print_response("Create meeting", created)
+	created = request_json("POST", "/meeting-rooms/events", payload)
+	print_response("Create event", created)
 
-	meeting_id = created["data"]["id"]
+	event_id = created["data"]["id"]
 	print_response(
-		"Get meeting",
-		request_json("GET", f"/meeting-rooms/meetings/{meeting_id}"),
+		"Get event",
+		request_json("GET", f"/meeting-rooms/events/{event_id}"),
 	)
 
 	print_response(
-		"Update meeting",
+		"Update event",
 		request_json(
 			"PATCH",
-			f"/meeting-rooms/meetings/{meeting_id}",
-			{"title": "Updated API Test Meeting"},
+			f"/meeting-rooms/events/{event_id}",
+			{"title": "Updated API Test Event"},
 		),
 	)
 
 	print_response(
-		"Delete meeting",
-		request_json("DELETE", f"/meeting-rooms/meetings/{meeting_id}"),
+		"Delete event",
+		request_json("DELETE", f"/meeting-rooms/events/{event_id}"),
 	)
 	return 0
 
