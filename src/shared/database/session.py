@@ -1,1 +1,24 @@
-# Session manager & dependency
+from typing import Generator
+
+from sqlalchemy.orm import sessionmaker, Session
+
+from .connection import get_database_engine
+
+# Initialize engine and SessionLocal at module level
+engine = get_database_engine()
+SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+
+
+def get_db() -> Generator[Session, None, None]:
+    """
+    Dependency for getting a database session.
+    Used with FastAPI's Depends() for automatic session injection.
+    """
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+__all__ = ["SessionLocal", "get_db", "engine"]

@@ -2,10 +2,7 @@ import secrets
 from datetime import datetime, timedelta
 from typing import Optional
 
-from sqlalchemy.orm import sessionmaker
-
-from shared.config.environment import load_environment
-from shared.database.connection import get_database_engine
+from shared.database.session import SessionLocal
 from shared.database.models.accounts import AdminAccount
 
 from .schemas import TokenData
@@ -21,15 +18,8 @@ class AuthService:
         return str(role_value)
 
     @classmethod
-    def _get_session(cls):
-        load_environment()
-        engine = get_database_engine()
-        SessionLocal = sessionmaker(bind=engine)
-        return SessionLocal()
-
-    @classmethod
     def authenticate(cls, username: str, password: str) -> Optional[TokenData]:
-        with cls._get_session() as session:
+        with SessionLocal() as session:
             account = (
                 session.query(AdminAccount)
                 .filter(AdminAccount.username == username)
