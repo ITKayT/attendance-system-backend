@@ -2,9 +2,10 @@ from typing import Generator
 
 from sqlalchemy.orm import sessionmaker, Session
 
+from ..config.environment import load_environment
 from .connection import get_database_engine
 
-# Initialize engine and SessionLocal at module level
+load_environment()
 engine = get_database_engine()
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
