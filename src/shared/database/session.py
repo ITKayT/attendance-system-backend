@@ -3,6 +3,9 @@ from typing import Generator
 
 from sqlalchemy.orm import Session, sessionmaker
 
+# Ensure all required models are registered in SQLAlchemy metadata.
+import shared.database.models  # noqa: F401
+
 from .connection import get_database_engine
 
 

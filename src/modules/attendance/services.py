@@ -1,5 +1,5 @@
  # Create attendance record, prevent duplicates # Create attendance record, prevent duplicates # Create attendance record, prevent duplicates"""
-Business logic for Attendance module.
+"""Business logic for Attendance module.
 Handles check-in processing and attendance queries.
 """
 
