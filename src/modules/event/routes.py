@@ -1,82 +1,91 @@
-from uuid import UUID
+"""
+Event API endpoints.
+"""
 
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, Depends
+from sqlalchemy.orm import Session
 
+from shared.database.session import get_db
 from shared.responses.success import SuccessResponse
 
-from .schemas import EventCreate, EventResponse, EventUpdate, RoomResponse
+from .schemas import (
+    AssignResult,
+    EventCreate,
+    EventResponse,
+    EventListResponse,
+    UpdateEmployeeListRequest,
+    UpdateEmployeeListResponse,
+)
 from .services import EventService
 
-router = APIRouter(prefix="/meeting-rooms", tags=["meeting-rooms"])
+router = APIRouter(prefix="/events", tags=["events"])
 
 
-@router.get("", response_model=SuccessResponse[list[RoomResponse]])
-async def list_meeting_rooms() -> SuccessResponse[list[RoomResponse]]:
-	return SuccessResponse(success=True, data=EventService.list_rooms())
-
-
-@router.get("/events", response_model=SuccessResponse[list[EventResponse]])
-async def list_events(
-	skip: int = Query(0, ge=0),
-	limit: int = Query(100, ge=1, le=200),
-) -> SuccessResponse[list[EventResponse]]:
-	return SuccessResponse(
-		success=True,
-		data=EventService.list_events(skip=skip, limit=limit),
-	)
-
-
-@router.post(
-	"/events",
-	response_model=SuccessResponse[EventResponse],
-	status_code=status.HTTP_201_CREATED,
-)
+@router.post("", response_model=SuccessResponse[EventResponse])
 async def create_event(
-	payload: EventCreate,
-) -> SuccessResponse[EventResponse]:
-	event = EventService.create_event(payload)
-	return SuccessResponse(
-		success=True,
-		message="Event created",
-		data=event,
-	)
+    data: EventCreate,
+    session: Session = Depends(get_db),
+):
+    """
+    Create a new event and assign employees to it.
+    """
+    result = EventService.create_event_with_employees(
+        session=session,
+        event_code=data.event_code,
+        title=data.title,
+        event_type=data.event_type,
+        start_at=data.start_at,
+        end_at=data.end_at,
+        room_id=data.room_id,
+        employee_ids=data.employee_ids,
+    )
+    return SuccessResponse(success=True, data=result)
 
 
-@router.get(
-	"/events/{event_id}",
-	response_model=SuccessResponse[EventResponse],
+@router.get("", response_model=SuccessResponse[EventListResponse])
+async def list_events(
+    session: Session = Depends(get_db),
+):
+    """
+    Get all events.
+    """
+    items = EventService.get_all_events(session)
+    return SuccessResponse(
+        success=True,
+        data=EventListResponse(items=items, total=len(items)),
+    )
+
+
+@router.get("/{event_id}", response_model=SuccessResponse[EventResponse])
+async def get_event(
+    event_id: str,
+    session: Session = Depends(get_db),
+):
+    """
+    Get detail of one event.
+    """
+    from uuid import UUID
+    result = EventService.get_event_detail(session, UUID(event_id))
+    return SuccessResponse(success=True, data=result)
+
+
+@router.put(
+    "/{event_id}/employees",
+    response_model=SuccessResponse[UpdateEmployeeListResponse],
 )
-async def get_event(event_id: UUID) -> SuccessResponse[EventResponse]:
-	return SuccessResponse(
-		success=True,
-		data=EventService.get_event(event_id),
-	)
-
-
-@router.patch(
-	"/events/{event_id}",
-	response_model=SuccessResponse[EventResponse],
-)
-async def update_event(
-	event_id: UUID,
-	payload: EventUpdate,
-) -> SuccessResponse[EventResponse]:
-	event = EventService.update_event(event_id, payload)
-	return SuccessResponse(
-		success=True,
-		message="Event updated",
-		data=event,
-	)
-
-
-@router.delete(
-	"/events/{event_id}",
-	response_model=SuccessResponse[dict],
-)
-async def delete_event(event_id: UUID) -> SuccessResponse[dict]:
-	EventService.delete_event(event_id)
-	return SuccessResponse(
-		success=True,
-		message="Event deleted",
-		data={},
-	)
+async def update_event_employees(
+    event_id: str,
+    data: UpdateEmployeeListRequest,
+    session: Session = Depends(get_db),
+):
+    """
+    Update the list of employees assigned to an event.
+    Only removes employees that have NOT checked in yet.
+    """
+    from uuid import UUID
+    result = EventService.update_employee_list(
+        session=session,
+        event_id=UUID(event_id),
+        new_employee_ids=data.employee_ids,
+    )
+    return SuccessResponse(success=True, data=result)

@@ -1,25 +1,32 @@
+from functools import lru_cache
 from typing import Generator
 
-from sqlalchemy.orm import sessionmaker, Session
+from sqlalchemy.orm import Session, sessionmaker
 
-from ..config.environment import load_environment
+# Ensure all required models are registered in SQLAlchemy metadata.
+import shared.database.models  # noqa: F401
+
 from .connection import get_database_engine
 
-load_environment()
-engine = get_database_engine()
-SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+
+@lru_cache(maxsize=1)
+def get_session_factory() -> sessionmaker:
+    """
+    Create and cache a session factory.
+    Only one engine and one sessionmaker are created for the whole app.
+    """
+    engine = get_database_engine()
+    return sessionmaker(bind=engine, autocommit=False, autoflush=False)
 
 
 def get_db() -> Generator[Session, None, None]:
     """
-    Dependency for getting a database session.
-    Used with FastAPI's Depends() for automatic session injection.
+    FastAPI dependency - provide a database session per request.
+    Session is automatically closed after the request finishes.
     """
-    db = SessionLocal()
+    factory = get_session_factory()
+    session = factory()
     try:
-        yield db
+        yield session
     finally:
-        db.close()
-
-
-__all__ = ["SessionLocal", "get_db", "engine"]
+        session.close()

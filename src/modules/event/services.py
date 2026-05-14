@@ -1,111 +1,191 @@
-from __future__ import annotations
+"""
+Business logic for Event module.
+Handles event creation, listing, and employee assignment management.
+"""
 
-from datetime import datetime
 from uuid import UUID
 
-from fastapi import HTTPException, status
+from sqlalchemy.orm import Session
 
-from shared.database.session import SessionLocal
+from shared.database.models.attendance_records import AttendanceRecord
+from shared.exceptions.business_errors import BusinessError
 
-from .repositories import EventRepository
-from .schemas import EventCreate, EventResponse, EventUpdate, RoomResponse
+from .repositories import (
+    count_attendance_by_event,
+    create_event,
+    delete_attendance_records,
+    get_attendance_by_event,
+    get_event_by_id,
+    insert_attendance_bulk,
+    list_events,
+)
 
 
 class EventService:
+    """
+    Handles all event-related business logic.
+    Methods are static because they don't need instance state.
+    """
 
-	@staticmethod
-	def _validate_time_range(start_at: datetime, end_at: datetime) -> None:
-		if start_at >= end_at:
-			raise HTTPException(
-				status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-				detail="start_at must be before end_at",
-			)
+    @staticmethod
+    def create_event_with_employees(
+        session: Session,
+        event_code: str,
+        title: str,
+        event_type: str,
+        start_at,
+        end_at,
+        room_id: str | None,
+        employee_ids: list[UUID],
+    ) -> dict:
+        """
+        Create a new event and optionally assign employees to it.
+        Returns the created event as a dict.
+        """
+        # 1. Create event
+        event = create_event(session, {
+            "event_code": event_code,
+            "title": title,
+            "event_type": event_type,
+            "start_at": start_at,
+            "end_at": end_at,
+            "room_id": room_id,
+        })
 
-	@classmethod
-	def list_events(cls, skip: int = 0, limit: int = 100) -> list[EventResponse]:
-		with SessionLocal() as session:
-			repository = EventRepository(session)
-			return [
-				EventResponse.model_validate(event)
-				for event in repository.list_events(skip=skip, limit=limit)
-			]
+        # 2. Assign employees if any
+        assigned_count = 0
+        if employee_ids:
+            records = insert_attendance_bulk(session, event.id, employee_ids)
+            assigned_count = len(records)
 
-	@classmethod
-	def get_event(cls, event_id: UUID) -> EventResponse:
-		with SessionLocal() as session:
-			repository = EventRepository(session)
-			event = repository.get_event(event_id)
-			if not event:
-				raise HTTPException(
-					status_code=status.HTTP_404_NOT_FOUND,
-					detail="Event not found",
-				)
+        session.commit()
 
-			return EventResponse.model_validate(event)
+        return {
+            "id": event.id,
+            "event_code": event.event_code,
+            "title": event.title,
+            "event_type": str(event.event_type) if event.event_type else "",
+            "start_at": event.start_at,
+            "end_at": event.end_at,
+            "room_id": str(event.room_id) if event.room_id else None,
+            "total_employees": assigned_count,
+        }
 
-	@classmethod
-	def create_event(cls, payload: EventCreate) -> EventResponse:
-		cls._validate_time_range(payload.start_at, payload.end_at)
+    @staticmethod
+    def get_all_events(session: Session) -> list[dict]:
+        """
+        Get all events with their employee count.
+        """
+        events = list_events(session)
+        result = []
+        for event in events:
+            count = count_attendance_by_event(session, event.id)
+            result.append({
+                "id": event.id,
+                "event_code": event.event_code,
+                "title": event.title,
+                "event_type": str(event.event_type) if event.event_type else "",
+                "start_at": event.start_at,
+                "end_at": event.end_at,
+                "room_id": str(event.room_id) if event.room_id else None,
+                "total_employees": count,
+            })
+        return result
 
-		with SessionLocal() as session:
-			repository = EventRepository(session)
-			if payload.event_code and repository.get_by_event_code(payload.event_code):
-				raise HTTPException(
-					status_code=status.HTTP_409_CONFLICT,
-					detail="event_code already exists",
-				)
+    @staticmethod
+    def get_event_detail(session: Session, event_id: UUID) -> dict:
+        """
+        Get one event by id. Raise error if not found.
+        """
+        event = get_event_by_id(session, event_id)
+        if not event:
+            raise BusinessError(
+                message="Event not found",
+                error_code="EVENT_NOT_FOUND",
+                status_code=404,
+            )
 
-			event = repository.create_event(payload)
-			return EventResponse.model_validate(event)
+        count = count_attendance_by_event(session, event_id)
+        return {
+            "id": event.id,
+            "event_code": event.event_code,
+            "title": event.title,
+            "event_type": str(event.event_type) if event.event_type else "",
+            "start_at": event.start_at,
+            "end_at": event.end_at,
+            "room_id": str(event.room_id) if event.room_id else None,
+            "total_employees": count,
+        }
 
-	@classmethod
-	def update_event(
-		cls,
-		event_id: UUID,
-		payload: EventUpdate,
-	) -> EventResponse:
-		with SessionLocal() as session:
-			repository = EventRepository(session)
-			event = repository.get_event(event_id)
-			if not event:
-				raise HTTPException(
-					status_code=status.HTTP_404_NOT_FOUND,
-					detail="Event not found",
-				)
+    @staticmethod
+    def update_employee_list(
+        session: Session,
+        event_id: UUID,
+        new_employee_ids: list[UUID],
+    ) -> dict:
+        """
+        Update the list of employees for an event.
+        - Employees in the new list but NOT in DB will be ADDED.
+        - Employees in DB but NOT in the new list:
+            + If they already checked in -> KEEP (cannot remove)
+            + If they have NOT checked in -> REMOVE
+        - Employees in both -> nothing changes.
 
-			start_at = payload.start_at or event.start_at
-			end_at = payload.end_at or event.end_at
-			cls._validate_time_range(start_at, end_at)
+        Returns: dict with added, removed, kept_due_to_checkin lists.
+        """
+        # 1. Check event exists
+        event = get_event_by_id(session, event_id)
+        if not event:
+            raise BusinessError(
+                message="Event not found",
+                error_code="EVENT_NOT_FOUND",
+                status_code=404,
+            )
 
-			if payload.event_code and payload.event_code != event.event_code:
-				existing = repository.get_by_event_code(payload.event_code)
-				if existing:
-					raise HTTPException(
-						status_code=status.HTTP_409_CONFLICT,
-						detail="event_code already exists",
-					)
+        # 2. Get current records
+        current_records = get_attendance_by_event(session, event_id)
+        current_emp_ids = {r.employee_id for r in current_records}
 
-			updated = repository.update_event(event, payload)
-			return EventResponse.model_validate(updated)
+        # Build lookup: employee_id -> record
+        record_map = {r.employee_id: r for r in current_records}
 
-	@classmethod
-	def delete_event(cls, event_id: UUID) -> None:
-		with SessionLocal() as session:
-			repository = EventRepository(session)
-			event = repository.get_event(event_id)
-			if not event:
-				raise HTTPException(
-					status_code=status.HTTP_404_NOT_FOUND,
-					detail="Event not found",
-				)
+        new_set = set(new_employee_ids)
 
-			repository.delete_event(event)
+        # 3. Find employees to ADD (in new list but not in DB)
+        to_add = new_set - current_emp_ids
 
-	@classmethod
-	def list_rooms(cls) -> list[RoomResponse]:
-		with SessionLocal() as session:
-			repository = EventRepository(session)
-			return [
-				RoomResponse(room_id=room_id, event_count=event_count)
-				for room_id, event_count in repository.list_rooms()
-			]
+        # 4. Find employees to REMOVE (in DB but not in new list)
+        to_remove_all = current_emp_ids - new_set
+
+        # Separate: checked-in vs not-checked
+        to_remove_ids = []  # IDs of attendance_records to delete
+        kept_due_to_checkin = []
+
+        for emp_id in to_remove_all:
+            record = record_map[emp_id]
+            # If already checked in (has recognition_log_id), keep it
+            if record.recognition_log_id is not None:
+                kept_due_to_checkin.append(emp_id)
+            else:
+                to_remove_ids.append(record.id)
+
+        # 5. Add new employees
+        if to_add:
+            insert_attendance_bulk(session, event_id, list(to_add))
+
+        # 6. Remove employees that haven't checked in
+        if to_remove_ids:
+            delete_attendance_records(session, to_remove_ids)
+
+        session.commit()
+
+        total = count_attendance_by_event(session, event_id)
+
+        return {
+            "event_id": event_id,
+            "added": list(to_add),
+            "removed": [emp_id for emp_id in to_remove_all
+                        if emp_id not in kept_due_to_checkin],
+            "kept_due_to_checkin": kept_due_to_checkin,
+            "total_employees": total,
+        }

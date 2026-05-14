@@ -21,5 +21,4 @@ class AttendanceRecord(Base):
     status = Column(AttendanceStatus)
     note = Column(Text)
 
-    # Relationships - for reading related data
-    event = relationship("AttendanceEvent", lazy="joined")
+    event = relationship("AttendanceEvent")
