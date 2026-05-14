@@ -21,3 +21,7 @@ numpy==2.4.4
 # Monitoring
 sentry-sdk==2.58.0
 
+# Email validation dependency required by pydantic for EmailStr
+email-validator
+python-multipart
+

@@ -25,3 +25,4 @@ class Employee(Base):
     account_id = Column(UUID(as_uuid=True), ForeignKey("accounts.id"), unique=True)
 
     account = relationship("AdminAccount", back_populates="employee", uselist=False)
+    department = relationship("Department", uselist=False)
