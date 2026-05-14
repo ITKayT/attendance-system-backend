@@ -110,3 +110,27 @@ def delete_attendance_records(
     ).delete(synchronize_session=False)
     session.flush()
     return deleted
+
+
+def delete_attendance_records_by_event(session: Session, event_id: UUID) -> int:
+    """
+    Delete all attendance records for an event.
+    Returns the number of deleted rows.
+    """
+    deleted = session.query(AttendanceRecord).filter(
+        AttendanceRecord.event_id == event_id
+    ).delete(synchronize_session=False)
+    session.flush()
+    return deleted
+
+
+def delete_event(session: Session, event_id: UUID) -> int:
+    """
+    Delete one event by id.
+    Returns the number of deleted rows.
+    """
+    deleted = session.query(AttendanceEvent).filter(
+        AttendanceEvent.id == event_id
+    ).delete(synchronize_session=False)
+    session.flush()
+    return deleted

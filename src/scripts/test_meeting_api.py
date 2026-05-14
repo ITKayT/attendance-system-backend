@@ -51,35 +51,26 @@ def main() -> int:
 	payload = {
 		"event_code": f"EVT-API-{datetime.now().strftime('%Y%m%d%H%M%S')}",
 		"title": "API Test Event",
+		"event_type": "meeting",
 		"start_at": start_at.isoformat(),
 		"end_at": end_at.isoformat(),
 		"room_id": "11111111-1111-1111-1111-111111111111",
 	}
 
-	print_response("List rooms", request_json("GET", "/meeting-rooms"))
-	print_response("List events", request_json("GET", "/meeting-rooms/events"))
+	print_response("List events", request_json("GET", "/events"))
 
-	created = request_json("POST", "/meeting-rooms/events", payload)
+	created = request_json("POST", "/events", payload)
 	print_response("Create event", created)
 
 	event_id = created["data"]["id"]
 	print_response(
 		"Get event",
-		request_json("GET", f"/meeting-rooms/events/{event_id}"),
-	)
-
-	print_response(
-		"Update event",
-		request_json(
-			"PATCH",
-			f"/meeting-rooms/events/{event_id}",
-			{"title": "Updated API Test Event"},
-		),
+		request_json("GET", f"/events/{event_id}"),
 	)
 
 	print_response(
 		"Delete event",
-		request_json("DELETE", f"/meeting-rooms/events/{event_id}"),
+		request_json("DELETE", f"/events/{event_id}"),
 	)
 	return 0
 

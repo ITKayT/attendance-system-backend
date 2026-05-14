@@ -14,6 +14,8 @@ from .repositories import (
     count_attendance_by_event,
     create_event,
     delete_attendance_records,
+    delete_attendance_records_by_event,
+    delete_event as delete_event_record,
     get_attendance_by_event,
     get_event_by_id,
     insert_attendance_bulk,
@@ -188,4 +190,29 @@ class EventService:
                         if emp_id not in kept_due_to_checkin],
             "kept_due_to_checkin": kept_due_to_checkin,
             "total_employees": total,
+        }
+
+    @staticmethod
+    def delete_event(session: Session, event_id: UUID) -> dict:
+        """
+        Delete an event and its related attendance records.
+        """
+        event = get_event_by_id(session, event_id)
+        if not event:
+            raise BusinessError(
+                message="Event not found",
+                error_code="EVENT_NOT_FOUND",
+                status_code=404,
+            )
+
+        deleted_attendance_records = delete_attendance_records_by_event(
+            session,
+            event_id,
+        )
+        delete_event_record(session, event_id)
+        session.commit()
+
+        return {
+            "event_id": event_id,
+            "deleted_attendance_records": deleted_attendance_records,
         }

@@ -11,6 +11,7 @@ from shared.responses.success import SuccessResponse
 from .schemas import (
     AssignResult,
     EventCreate,
+    EventDeleteResponse,
     EventResponse,
     EventListResponse,
     UpdateEmployeeListRequest,
@@ -66,6 +67,19 @@ async def get_event(
     """
     from uuid import UUID
     result = EventService.get_event_detail(session, UUID(event_id))
+    return SuccessResponse(success=True, data=result)
+
+
+@router.delete("/{event_id}", response_model=SuccessResponse[EventDeleteResponse])
+async def delete_event(
+    event_id: str,
+    session: Session = Depends(get_db),
+):
+    """
+    Delete one event and its attendance records.
+    """
+    from uuid import UUID
+    result = EventService.delete_event(session, UUID(event_id))
     return SuccessResponse(success=True, data=result)
 
 

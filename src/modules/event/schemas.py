@@ -49,6 +49,14 @@ class EventListResponse(BaseModel):
     total: int
 
 
+class EventDeleteResponse(BaseModel):
+    """
+    Response after deleting one event.
+    """
+    event_id: UUID
+    deleted_attendance_records: int
+
+
 class AssignResult(BaseModel):
     """
     Response after assigning employees to an event.
