@@ -2,11 +2,13 @@ from __future__ import annotations
 
 from typing import Optional
 from uuid import UUID
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 
 class DepartmentSchema(BaseModel):
 	"""Department information"""
+	model_config = ConfigDict(from_attributes=True)
+
 	id: UUID = Field(..., description="Department ID")
 	name: str = Field(..., description="Department name")
 	description: Optional[str] = Field(None, description="Department description")
@@ -38,6 +40,8 @@ class EmployeeStatusUpdateRequest(BaseModel):
 
 class EmployeeResponse(BaseModel):
 	"""Response schema for employee details"""
+	model_config = ConfigDict(from_attributes=True)
+
 	id: UUID = Field(..., description="Employee ID")
 	employee_code: str = Field(..., description="Unique employee code")
 	full_name: str = Field(..., description="Full name")
@@ -49,12 +53,11 @@ class EmployeeResponse(BaseModel):
 	is_active: bool = Field(default=True, description="Active status")
 	object_id: Optional[str] = Field(None, description="Object ID for recognition")
 
-	class Config:
-		from_attributes = True
-
 
 class EmployeeListResponse(BaseModel):
 	"""Response schema for employee list"""
+	model_config = ConfigDict(from_attributes=True)
+
 	id: UUID = Field(..., description="Employee ID")
 	employee_code: str = Field(..., description="Unique employee code")
 	full_name: str = Field(..., description="Full name")
@@ -63,15 +66,11 @@ class EmployeeListResponse(BaseModel):
 	avatar_url: Optional[str] = Field(None, description="Avatar URL")
 	is_active: bool = Field(default=True, description="Active status")
 
-	class Config:
-		from_attributes = True
-
 
 class EmployeeFullNameResponse(BaseModel):
 	"""Response schema for employee full names"""
+	model_config = ConfigDict(from_attributes=True)
+
 	id: UUID = Field(..., description="Employee ID")
 	employee_code: str = Field(..., description="Unique employee code")
 	full_name: str = Field(..., description="Full name")
-
-	class Config:
-		from_attributes = True
