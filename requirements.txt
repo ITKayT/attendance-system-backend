@@ -1,0 +1,27 @@
+# Web Framework
+fastapi==0.136.0
+uvicorn==0.44.0
+starlette==1.0.0
+
+# Database
+sqlalchemy==2.0.49
+psycopg2-binary==2.9.12
+
+# Data Validation & Configuration
+pydantic==2.13.2
+python-dotenv==1.2.2
+
+# WebSocket
+websockets==16.0
+
+# Testing
+pytest==9.0.3
+numpy==2.4.4
+
+# Monitoring
+sentry-sdk==2.58.0
+
+# Email validation dependency required by pydantic for EmailStr
+email-validator
+python-multipart
+
