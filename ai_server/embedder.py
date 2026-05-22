@@ -1,7 +1,9 @@
+import os
 from threading import Lock
 
 import cv2
 import numpy as np
+import onnxruntime as ort
 from insightface.app import FaceAnalysis
 
 from ai_server import utils
@@ -9,6 +11,20 @@ from ai_server import utils
 
 _app: FaceAnalysis | None = None
 _app_lock = Lock()
+DEFAULT_ONNX_THREADS = 1
+
+
+def _get_onnx_session_options() -> ort.SessionOptions:
+    """Set thread counts explicitly so ONNX Runtime does not set CPU affinity."""
+    try:
+        num_threads = int(os.getenv("ONNXRUNTIME_NUM_THREADS", DEFAULT_ONNX_THREADS))
+    except ValueError:
+        num_threads = DEFAULT_ONNX_THREADS
+
+    session_options = ort.SessionOptions()
+    session_options.intra_op_num_threads = num_threads
+    session_options.inter_op_num_threads = num_threads
+    return session_options
 
 
 def get_face_app() -> FaceAnalysis:
@@ -20,7 +36,11 @@ def get_face_app() -> FaceAnalysis:
     with _app_lock:
         if _app is None:
             print("Dang tai model Buffalo_L. Vui long cho...")
-            app = FaceAnalysis(name="buffalo_l", providers=["CPUExecutionProvider"])
+            app = FaceAnalysis(
+                name="buffalo_l",
+                providers=["CPUExecutionProvider"],
+                sess_options=_get_onnx_session_options(),
+            )
             app.prepare(ctx_id=-1, det_size=(640, 640))
             _app = app
             print("Model Buffalo_L da tai xong!")
