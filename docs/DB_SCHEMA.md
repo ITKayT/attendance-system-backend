@@ -1,0 +1,127 @@
+# Schema Database
+
+> PostgreSQL - `db/models.py`
+> Qdrant - vector embeddings 512-d đồng bộ từ bảng `face_vectors`
+> Qdrant payload tối thiểu: `employee_id`, `face_vec_id`, `is_active`
+
+## Bảng
+
+### `cameras` - Camera
+| Cột | Kiểu | Ghi chú |
+|---|---|---|
+| `id` | Integer PK | autoincrement |
+| `location` | Text | nullable |
+| `is_active` | Boolean | default True |
+
+### `employees` - Employee
+| Cột | Kiểu | Ghi chú |
+|---|---|---|
+| `id` | Integer PK | autoincrement |
+| `full_name` | Text | |
+| `employee_code` | String(50) unique | |
+| `avatar_path` | Text | nullable, ảnh đại diện hiện tại |
+| `status` | String(20) | default `active` |
+| `metadata` | JSONB | default `{}` |
+| `created_at` | DateTime | default now() |
+| `created_by` | Integer FK | → `users.id`, nullable |
+
+### `users` - User
+| Cột | Kiểu | Ghi chú |
+|---|---|---|
+| `id` | Integer PK | autoincrement |
+| `username` | String(50) unique | định danh đăng nhập chính |
+| `email` | Text unique | nullable, metadata tùy chọn |
+| `password_hash` | Text | |
+| `role` | String(20) | default `employee` |
+| `is_active` | Boolean | default True |
+| `employee_id` | Integer FK | → `employees.id`, nullable |
+| `created_at` | DateTime | default now() |
+
+### `face_vectors` - FaceVector
+| Cột | Kiểu | Ghi chú |
+|---|---|---|
+| `id` | Integer PK | autoincrement |
+| `employee_id` | Integer FK | → `employees.id` |
+| `qdrant_point_id` | Integer unique | id point trong Qdrant |
+| `source` | String(20) | nullable |
+| `source_image_path` | Text | ảnh nguồn đúng với vector |
+| `quality_score` | Float | nullable |
+| `score_at_create` | Float | nullable |
+| `is_active` | Boolean | default True |
+| `created_at` | DateTime | default now() |
+
+Ghi chú đồng bộ Qdrant:
+- Mỗi bản ghi active trong `face_vectors` cần có point tương ứng trong Qdrant.
+- `qdrant_point_id` là id point trong Qdrant.
+- Payload point dùng `face_vec_id` để trỏ ngược về `face_vectors.id`.
+- Khi vector bị deactivate/delete, backend cập nhật hoặc xóa point tương ứng trong Qdrant.
+
+### `recognition_logs` - RecognitionLog
+| Cột | Kiểu | Ghi chú |
+|---|---|---|
+| `id` | Integer PK | autoincrement |
+| `camera_id` | Integer FK | → `cameras.id`, nullable |
+| `captured_at` | DateTime | default now() |
+| `face_image_path` | Text | nullable, ảnh log nhận diện giữ theo `image_retention_days` |
+| `result_label` | String(10) | nullable: `sure`, `review`, `unknown` |
+| `top_score` | Float | nullable |
+| `employee_id` | Integer FK | → `employees.id`, nullable |
+| `final_label` | String(20) | nullable |
+| `resolved_at` | DateTime | nullable |
+| `resolved_by` | Integer FK | → `users.id`, nullable |
+
+### `unknown_queue` - UnknownQueue
+| Cột | Kiểu | Ghi chú |
+|---|---|---|
+| `id` | Integer PK | autoincrement |
+| `image_path` | Text | ảnh đại diện hiện tại, luôn khớp với `vector` |
+| `vector` | ARRAY(Float) | vector 512-d |
+| `face_quality` | Float | nullable, điểm chất lượng ảnh mặt để chọn ảnh tốt hơn |
+| `attempt_count` | Integer | default 1 |
+| `first_seen_at` | DateTime | default now() |
+| `last_seen_at` | DateTime | default now() |
+| `resolved_at` | DateTime | nullable |
+| `resolved_by` | Integer FK | → `users.id`, nullable |
+
+### `admin_logs` - AdminLog
+| Cột | Kiểu | Ghi chú |
+|---|---|---|
+| `id` | Integer PK | autoincrement |
+| `admin_id` | Integer FK | → `users.id` |
+| `action` | String(30) | nullable |
+| `target_type` | String(30) | nullable |
+| `target_id` | Integer | |
+| `note` | Text | nullable |
+| `created_at` | DateTime | default now() |
+
+### `system_settings` - SystemSetting
+| Cột | Kiểu | Ghi chú |
+|---|---|---|
+| `id` | Integer PK | autoincrement |
+| `key` | String(100) unique | tên setting runtime |
+| `value` | Text | giá trị override lưu dạng string |
+| `updated_at` | DateTime | default now() |
+| `updated_by` | Integer FK | → `users.id`, nullable |
+
+- Các key runtime hiện dùng:
+  - `sure_threshold`
+  - `review_low`
+  - `gap_min`
+  - `upsert_score_max`
+  - `upsert_min_vecs`
+  - `dedup_threshold`
+  - `image_retention_days`
+
+## Quan hệ
+
+```text
+users 1--1 employees
+users 1--N employees (created_by)
+cameras 1--N recognition_logs
+employees 1--N face_vectors
+employees 1--N recognition_logs
+users 1--N unknown_queue (resolved_by)
+users 1--N recognition_logs (resolved_by)
+users 1--N admin_logs
+users 1--N system_settings (updated_by)
+```
