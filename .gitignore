@@ -25,3 +25,4 @@ face_database/
 .venv/
 .env
 storage/images/
+.agent/
