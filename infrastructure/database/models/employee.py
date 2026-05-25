@@ -25,6 +25,7 @@ class Employee(Base):
 
     face_vectors = relationship("FaceVector", back_populates="employee")
     recognition_logs = relationship("RecognitionLog", back_populates="employee")
+    meeting_participants = relationship("MeetingParticipant", back_populates="employee")
     user_account = relationship(
         "User",
         foreign_keys="[User.employee_id]",

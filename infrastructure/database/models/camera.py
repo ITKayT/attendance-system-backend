@@ -14,3 +14,4 @@ class Camera(Base):
     is_active = Column(Boolean, default=True, nullable=False)
 
     recognition_logs = relationship("RecognitionLog", back_populates="camera")
+    meetings = relationship("Meeting", back_populates="camera")
