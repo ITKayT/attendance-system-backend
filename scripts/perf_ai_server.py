@@ -2,10 +2,10 @@
 """Simple performance test script for the AI server.
 
 Examples (PowerShell):
-  python .\scripts\perf_ai_server.py detect --image .\tests\assets\face.jpg -n 100 -c 10
-  python .\scripts\perf_ai_server.py recognise --image .\tests\assets\face.jpg -n 50 -c 5
-  python .\scripts\perf_ai_server.py embed --image .\tests\assets\face.jpg -n 100 -c 10
-  python .\scripts\perf_ai_server.py health -n 200 -c 20
+    python .\scripts\perf_ai_server.py detect --image .\tests\assets\face.jpg -n 100 -c 10
+    python .\scripts\perf_ai_server.py recognise --image .\tests\assets\face.jpg -n 50 -c 5
+    python .\scripts\perf_ai_server.py embed --image .\tests\assets\face.jpg -n 100 -c 10
+    python .\scripts\perf_ai_server.py health -n 200 -c 20
 """
 
 from __future__ import annotations
@@ -23,12 +23,6 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from typing import Dict, Iterable, List, Optional, Tuple
 
-DEFAULT_HOST = "172.16.75.66"
-DEFAULT_DETECT_PORT = 8000
-DEFAULT_EMBED_PORT = 8001
-DEFAULT_PREFIX = "/api/v1"
-DEFAULT_TIMEOUT = 10
-
 
 @dataclass
 class Result:
@@ -38,34 +32,32 @@ class Result:
     error: Optional[str] = None
 
 
+@dataclass(frozen=True)
+class Defaults:
+    host: str = "172.16.75.66"
+    detect_port: int = 8000
+    embed_port: int = 8001
+    prefix: str = "/api/v1"
+    timeout: int = 10
+
+
 def build_multipart(fields: Dict[str, str], files: Dict[str, Tuple[str, bytes, str]]) -> Tuple[bytes, str]:
     boundary = "----perfBoundary%f" % time.time()
     lines: List[bytes] = []
 
     for name, value in fields.items():
         lines.append(b"--" + boundary.encode("ascii"))
-        lines.append(
-            (
-                'Content-Disposition: form-data; name="%s"\r\n\r\n%s'
-                % (name, value)
-            ).encode("utf-8")
-        )
+        lines.append(('Content-Disposition: form-data; name="%s"\r\n\r\n%s' % (name, value)).encode("utf-8"))
 
     for name, (filename, content, content_type) in files.items():
         lines.append(b"--" + boundary.encode("ascii"))
-        lines.append(
-            (
-                'Content-Disposition: form-data; name="%s"; filename="%s"\r\n'
-                % (name, filename)
-            ).encode("utf-8")
-        )
+        lines.append(('Content-Disposition: form-data; name="%s"; filename="%s"\r\n' % (name, filename)).encode("utf-8"))
         lines.append(("Content-Type: %s\r\n\r\n" % content_type).encode("utf-8"))
         lines.append(content)
 
     lines.append(b"--" + boundary.encode("ascii") + b"--\r\n")
     body = b"\r\n".join(lines)
-    content_type = "multipart/form-data; boundary=%s" % boundary
-    return body, content_type
+    return body, "multipart/form-data; boundary=%s" % boundary
 
 
 def http_request(method: str, url: str, headers: Dict[str, str], body: Optional[bytes], timeout: int) -> Result:
@@ -74,27 +66,17 @@ def http_request(method: str, url: str, headers: Dict[str, str], body: Optional[
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             _ = resp.read()
-            elapsed_ms = (time.perf_counter() - start) * 1000
-            return Result(True, resp.status, elapsed_ms)
+            return Result(True, resp.status, (time.perf_counter() - start) * 1000)
     except urllib.error.HTTPError as exc:
-        elapsed_ms = (time.perf_counter() - start) * 1000
-        return Result(False, exc.code, elapsed_ms, error=str(exc))
+        return Result(False, exc.code, (time.perf_counter() - start) * 1000, error=str(exc))
     except Exception as exc:  # noqa: BLE001
-        elapsed_ms = (time.perf_counter() - start) * 1000
-        return Result(False, None, elapsed_ms, error=str(exc))
+        return Result(False, None, (time.perf_counter() - start) * 1000, error=str(exc))
 
 
-def run_workers(
-    make_request,
-    total: int,
-    concurrency: int,
-) -> List[Result]:
-    results: List[Result] = []
+def run_workers(make_request, total: int, concurrency: int) -> List[Result]:
     with ThreadPoolExecutor(max_workers=concurrency) as executor:
         futures = [executor.submit(make_request) for _ in range(total)]
-        for future in as_completed(futures):
-            results.append(future.result())
-    return results
+        return [future.result() for future in as_completed(futures)]
 
 
 def summarize(results: Iterable[Result], started_at: float) -> None:
@@ -139,16 +121,35 @@ def summarize(results: Iterable[Result], started_at: float) -> None:
     print("Status counts: %s" % json.dumps(status_counts, ensure_ascii=True))
 
 
-def add_common_args(parser: argparse.ArgumentParser) -> None:
+def add_common_args(parser: argparse.ArgumentParser, defaults: Defaults) -> None:
     parser.add_argument("-n", "--requests", type=int, default=50, help="Total requests")
     parser.add_argument("-c", "--concurrency", type=int, default=5, help="Concurrent workers")
-    parser.add_argument("--host", default=DEFAULT_HOST, help="Target host")
-    parser.add_argument("--prefix", default=DEFAULT_PREFIX, help="API prefix")
-    parser.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT, help="Timeout seconds")
+    parser.add_argument("--host", default=defaults.host, help="Target host")
+    parser.add_argument("--prefix", default=defaults.prefix, help="API prefix")
+    parser.add_argument("--timeout", type=int, default=defaults.timeout, help="Timeout seconds")
 
 
 def build_base_url(host: str, port: int) -> str:
     return "http://%s:%d" % (host, port)
+
+
+def normalize_prefix(prefix: str) -> str:
+    if not prefix:
+        return ""
+    if not prefix.startswith("/"):
+        prefix = "/" + prefix
+    return prefix.rstrip("/")
+
+
+def build_url(base_url: str, prefix: str, path: str) -> str:
+    normalized_prefix = normalize_prefix(prefix)
+    if path == "/":
+        normalized_path = "/"
+    elif path.startswith("/"):
+        normalized_path = path
+    else:
+        normalized_path = "/" + path
+    return base_url + normalized_prefix + normalized_path
 
 
 def ensure_file(path: str) -> bytes:
@@ -158,71 +159,63 @@ def ensure_file(path: str) -> bytes:
         return f.read()
 
 
+def image_body(image_path: str) -> Tuple[bytes, str]:
+    image_bytes = ensure_file(image_path)
+    return build_multipart(
+        fields={},
+        files={"image": (os.path.basename(image_path), image_bytes, "image/jpeg")},
+    )
+
+
 def main() -> int:
+    defaults = Defaults()
     parser = argparse.ArgumentParser(description="AI server performance test")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    detect = sub.add_parser("detect", help="POST /faces/detect (multipart image)")
-    add_common_args(detect)
+    detect = sub.add_parser("detect", help="POST /detect (multipart image)")
+    add_common_args(detect, defaults)
     detect.add_argument("--image", required=True, help="Path to image file")
-    detect.add_argument("--port", type=int, default=DEFAULT_DETECT_PORT, help="Detection port")
+    detect.add_argument("--port", type=int, default=defaults.detect_port, help="Detection port")
 
-    recognise = sub.add_parser("recognise", help="POST /faces/recognise (base64)")
-    add_common_args(recognise)
+    recognise = sub.add_parser("recognise", help="POST /recognise (base64)")
+    add_common_args(recognise, defaults)
     recognise.add_argument("--image", required=True, help="Path to image file")
-    recognise.add_argument("--port", type=int, default=DEFAULT_DETECT_PORT, help="Detection port")
+    recognise.add_argument("--port", type=int, default=defaults.detect_port, help="Detection port")
     recognise.add_argument("--camera-id", default="lobby-cam-01", help="Camera ID")
 
     embed = sub.add_parser("embed", help="POST /embed (multipart image)")
-    add_common_args(embed)
+    add_common_args(embed, defaults)
     embed.add_argument("--image", required=True, help="Path to image file")
-    embed.add_argument("--port", type=int, default=DEFAULT_EMBED_PORT, help="Embedding port")
+    embed.add_argument("--port", type=int, default=defaults.embed_port, help="Embedding port")
 
     health = sub.add_parser("health", help="GET /health")
-    add_common_args(health)
-    health.add_argument("--port", type=int, default=DEFAULT_DETECT_PORT, help="Detection port")
+    add_common_args(health, defaults)
+    health.add_argument("--port", type=int, default=defaults.detect_port, help="Detection port")
 
     root = sub.add_parser("root", help="GET /")
-    add_common_args(root)
-    root.add_argument("--port", type=int, default=DEFAULT_DETECT_PORT, help="Detection port")
+    add_common_args(root, defaults)
+    root.add_argument("--port", type=int, default=defaults.detect_port, help="Detection port")
 
     args = parser.parse_args()
 
     def make_request() -> Result:
-        if args.command == "health":
-            url = build_base_url(args.host, args.port) + args.prefix + "/health"
+        base_url = build_base_url(args.host, args.port)
+        if args.command in {"health", "root"}:
+            path = "health" if args.command == "health" else "/"
+            url = build_url(base_url, args.prefix, path)
             return http_request("GET", url, {"accept": "application/json"}, None, args.timeout)
-        if args.command == "root":
-            url = build_base_url(args.host, args.port) + "/"
-            return http_request("GET", url, {"accept": "application/json"}, None, args.timeout)
-        if args.command == "detect":
-            image_bytes = ensure_file(args.image)
-            body, content_type = build_multipart(
-                fields={},
-                files={"image": (os.path.basename(args.image), image_bytes, "image/jpeg")},
-            )
-            url = build_base_url(args.host, args.port) + args.prefix + "/faces/detect"
+        if args.command in {"detect", "embed"}:
+            body, content_type = image_body(args.image)
+            url = build_url(base_url, args.prefix, args.command)
             headers = {"accept": "application/json", "Content-Type": content_type}
             return http_request("POST", url, headers, body, args.timeout)
         if args.command == "recognise":
             image_bytes = ensure_file(args.image)
             b64 = base64.b64encode(image_bytes).decode("ascii")
-            payload = {
-                "image": "data:image/jpeg;base64,%s" % b64,
-                "camera_id": args.camera_id,
-            }
+            payload = {"image": "data:image/jpeg;base64,%s" % b64, "camera_id": args.camera_id}
             body = json.dumps(payload, ensure_ascii=True).encode("utf-8")
-            url = build_base_url(args.host, args.port) + args.prefix + "/faces/recognise"
+            url = build_url(base_url, args.prefix, "recognise")
             headers = {"accept": "application/json", "Content-Type": "application/json"}
-            return http_request("POST", url, headers, body, args.timeout)
-        if args.command == "embed":
-            image_bytes = ensure_file(args.image)
-            body, content_type = build_multipart(
-                fields={},
-                files={"image": (os.path.basename(args.image), image_bytes, "image/jpeg")},
-            )
-            url = build_base_url(args.host, args.port) + args.prefix + "/embed"
-            headers = {"accept": "application/json", "Content-Type": content_type}
             return http_request("POST", url, headers, body, args.timeout)
         return Result(False, None, 0.0, error="Unknown command")
 

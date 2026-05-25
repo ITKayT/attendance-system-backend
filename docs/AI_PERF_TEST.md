@@ -12,25 +12,25 @@ This guide explains how to run a quick performance test for the AI server using 
 
 ## 2) Quick Commands (PowerShell)
 
-Health check:
+Health check (GET /api/v1/health):
 
 ```
 python .\scripts\perf_ai_server.py health -n 200 -c 20
 ```
 
-Detect faces (multipart image):
+Detect faces (POST /api/v1/detect):
 
 ```
 python .\scripts\perf_ai_server.py detect --image .\path\to\face.jpg -n 100 -c 10
 ```
 
-Recognise (base64 JSON, note spelling: recognise):
+Recognise (POST /api/v1/recognise, note spelling: recognise):
 
 ```
 python .\scripts\perf_ai_server.py recognise --image .\path\to\face.jpg -n 50 -c 5 --camera-id lobby-cam-01
 ```
 
-Embed (proxy to embedding service):
+Embed (POST /api/v1/embed):
 
 ```
 python .\scripts\perf_ai_server.py embed --image .\path\to\face.jpg -n 100 -c 10
