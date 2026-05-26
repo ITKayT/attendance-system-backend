@@ -27,6 +27,11 @@ Attendance System/
 │   ├── auth/
 │   │   ├── routes.py
 │   │   └── schemas.py
+│   ├── attendance/
+│   │   ├── repository.py
+│   │   ├── routes.py
+│   │   ├── schemas.py
+│   │   └── service.py
 │   ├── recognition/
 │   │   ├── orchestrator.py          # Recognition runtime chính
 │   │   ├── routes.py
@@ -73,10 +78,12 @@ Attendance System/
 │   │   └── models/
 │   │       ├── base.py
 │   │       ├── camera.py
+│   │       ├── attendance_record.py
 │   │       ├── employee.py
 │   │       ├── user.py
 │   │       ├── face_vector.py
 │   │       ├── recognition_log.py
+│   │       ├── work_schedule.py
 │   │       ├── unknown_queue.py
 │   │       ├── system_setting.py
 │   │       ├── admin_log.py

@@ -70,6 +70,38 @@ Ghi chú đồng bộ Qdrant:
 | `resolved_at` | DateTime | nullable |
 | `resolved_by` | Integer FK | → `users.id`, nullable |
 
+### `attendance_records` - AttendanceRecord
+| Cột | Kiểu | Ghi chú |
+|---|---|---|
+| `id` | Integer PK | autoincrement |
+| `employee_id` | Integer FK | → `employees.id` |
+| `date` | Date | ngày điểm danh |
+| `check_in_time` | DateTime | nullable |
+| `check_out_time` | DateTime | nullable |
+| `check_in_log_id` | Integer FK | → `recognition_logs.id`, nullable |
+| `check_out_log_id` | Integer FK | → `recognition_logs.id`, nullable |
+| `status` | String(20) | default `absent` |
+| `work_hours` | Float | nullable |
+| `note` | Text | nullable |
+| `created_at` | DateTime | default now() |
+| `updated_at` | DateTime | default now() |
+
+Ràng buộc:
+- UNIQUE(`employee_id`, `date`)
+- INDEX(`date`)
+- INDEX(`employee_id`, `date`)
+
+### `work_schedules` - WorkSchedule
+| Cột | Kiểu | Ghi chú |
+|---|---|---|
+| `id` | Integer PK | autoincrement |
+| `name` | String(100) | tên ca làm việc |
+| `start_time` | Time | giờ bắt đầu |
+| `end_time` | Time | giờ kết thúc |
+| `late_threshold_minutes` | Integer | phút cho phép trễ |
+| `is_default` | Boolean | default false |
+| `created_at` | DateTime | default now() |
+
 ### `unknown_queue` - UnknownQueue
 | Cột | Kiểu | Ghi chú |
 |---|---|---|

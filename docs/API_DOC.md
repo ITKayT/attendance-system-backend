@@ -77,6 +77,36 @@ Body:
 ### `GET /api/me/recognition-logs/today`
 - Query: `limit`
 
+## Attendance
+
+### `GET /api/attendance`
+- Query: `date_from`, `date_to`, `employee_id`, `status`
+- Role: `admin`
+
+### `GET /api/attendance/today`
+- Role: `admin`
+
+### `GET /api/attendance/report`
+- Query: `date_from`, `date_to`, `employee_id`, `status`
+- Role: `admin`
+
+### `GET /api/me/attendance`
+- Query: `date_from`, `date_to`, `status`
+
+### `POST /api/attendance/export`
+Body:
+```json
+{
+  "date_from": "2026-05-01",
+  "date_to": "2026-05-26",
+  "employee_id": 1,
+  "status": "on_time",
+  "format": "csv"
+}
+```
+- Role: `admin`
+- Response: file CSV
+
 ## Unknown Queue
 
 ### `GET /api/unknown-queue`
