@@ -36,3 +36,5 @@ class User(Base):
     resolved_logs = relationship("RecognitionLog", back_populates="resolver")
     admin_logs = relationship("AdminLog", back_populates="admin")
     updated_settings = relationship("SystemSetting", back_populates="updater")
+    created_meetings = relationship("Meeting", back_populates="creator")
+    notifications = relationship("Notification", back_populates="user")

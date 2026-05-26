@@ -77,6 +77,174 @@ Body:
 ### `GET /api/me/recognition-logs/today`
 - Query: `limit`
 
+## Attendance
+
+### `GET /api/attendance`
+- Query: `date_from`, `date_to`, `employee_id`, `status`
+- Role: `admin`
+
+### `GET /api/attendance/today`
+- Role: `admin`
+
+### `GET /api/attendance/report`
+- Query: `date_from`, `date_to`, `employee_id`, `status`
+- Role: `admin`
+
+### `GET /api/me/attendance`
+- Query: `date_from`, `date_to`, `status`
+
+### `POST /api/attendance/export`
+Body:
+```json
+{
+  "date_from": "2026-05-01",
+  "date_to": "2026-05-26",
+  "employee_id": 1,
+  "status": "on_time",
+  "format": "csv"
+}
+```
+- Role: `admin`
+- Response: file CSV
+
+## Notifications
+
+### `GET /api/me/notifications`
+- Query: `page`, `page_size`, `is_read`
+
+### `PATCH /api/me/notifications/{id}/read`
+
+### `POST /api/me/notifications/read-all`
+Body:
+```json
+{
+  "include_read": false
+}
+```
+
+### `GET /api/me/notifications/unread-count`
+
+## Dashboard
+
+### `GET /api/dashboard/stats`
+- Role: `admin`
+
+### `GET /api/dashboard/attendance-trend`
+- Query: `date_from`, `date_to`
+- Role: `admin`
+
+### `GET /api/dashboard/recognition-activity`
+- Query: `date_from`, `date_to`
+- Role: `admin`
+
+### `GET /api/dashboard/late-arrivals`
+- Query: `target_date` (optional)
+- Role: `admin`
+
+### `GET /api/dashboard/camera-status`
+- Role: `admin`
+
+## Export
+
+### `POST /api/export/attendance`
+Body:
+```json
+{
+  "date_from": "2026-05-01",
+  "date_to": "2026-05-26",
+  "employee_id": 1,
+  "status": "on_time",
+  "format": "csv"
+}
+```
+- Role: `admin`
+- Response: file CSV
+
+### `POST /api/export/recognition-logs`
+Body:
+```json
+{
+  "date_from": "2026-05-01",
+  "date_to": "2026-05-26",
+  "employee_id": 1,
+  "camera_id": 2,
+  "result_label": "sure",
+  "final_label": "confirmed",
+  "format": "csv"
+}
+```
+- Role: `admin`
+- Response: file CSV
+
+### `POST /api/export/employees`
+Body:
+```json
+{
+  "status": "active",
+  "format": "csv"
+}
+```
+- Role: `admin`
+- Response: file CSV
+
+## Meetings
+
+### `POST /api/meetings`
+- Role: `admin`
+Body:
+```json
+{
+  "title": "Weekly sync",
+  "description": "Weekly updates",
+  "scheduled_start": "2026-05-26T09:00:00Z",
+  "scheduled_end": "2026-05-26T10:00:00Z",
+  "location": "Room A",
+  "camera_id": 1
+}
+```
+
+### `GET /api/meetings`
+- Role: `admin`
+- Query: `date_from`, `date_to`, `status`
+
+### `GET /api/meetings/{meeting_id}`
+- Role: `admin`
+
+### `PATCH /api/meetings/{meeting_id}`
+- Role: `admin`
+Body: các field optional
+```json
+{
+  "title": "Weekly sync",
+  "description": "Weekly updates",
+  "scheduled_start": "2026-05-26T09:00:00Z",
+  "scheduled_end": "2026-05-26T10:00:00Z",
+  "actual_start": "2026-05-26T09:05:00Z",
+  "actual_end": "2026-05-26T10:02:00Z",
+  "location": "Room A",
+  "camera_id": 1,
+  "status": "in_progress"
+}
+```
+
+### `DELETE /api/meetings/{meeting_id}`
+- Role: `admin`
+
+### `POST /api/meetings/{meeting_id}/participants`
+- Role: `admin`
+Body:
+```json
+{
+  "employee_ids": [1, 2, 3]
+}
+```
+
+### `DELETE /api/meetings/{meeting_id}/participants/{emp_id}`
+- Role: `admin`
+
+### `GET /api/meetings/{meeting_id}/attendance`
+- Role: `admin`
+
 ## Unknown Queue
 
 ### `GET /api/unknown-queue`
@@ -195,3 +363,4 @@ Fields hiện có:
 - `admin`: dùng toàn bộ APIs
 - `reviewer`: `unknown-queue`, `recognition-logs`, `employees/{id}/recognition-logs`, self-service
 - `employee`: self-service
+s

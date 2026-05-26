@@ -70,6 +70,92 @@ Ghi chú đồng bộ Qdrant:
 | `resolved_at` | DateTime | nullable |
 | `resolved_by` | Integer FK | → `users.id`, nullable |
 
+### `attendance_records` - AttendanceRecord
+| Cột | Kiểu | Ghi chú |
+|---|---|---|
+| `id` | Integer PK | autoincrement |
+| `employee_id` | Integer FK | → `employees.id` |
+| `date` | Date | ngày điểm danh |
+| `check_in_time` | DateTime | nullable |
+| `check_out_time` | DateTime | nullable |
+| `check_in_log_id` | Integer FK | → `recognition_logs.id`, nullable |
+| `check_out_log_id` | Integer FK | → `recognition_logs.id`, nullable |
+| `status` | String(20) | default `absent` |
+| `work_hours` | Float | nullable |
+| `note` | Text | nullable |
+| `created_at` | DateTime | default now() |
+| `updated_at` | DateTime | default now() |
+
+Ràng buộc:
+- UNIQUE(`employee_id`, `date`)
+- INDEX(`date`)
+- INDEX(`employee_id`, `date`)
+
+### `work_schedules` - WorkSchedule
+| Cột | Kiểu | Ghi chú |
+|---|---|---|
+| `id` | Integer PK | autoincrement |
+| `name` | String(100) | tên ca làm việc |
+| `start_time` | Time | giờ bắt đầu |
+| `end_time` | Time | giờ kết thúc |
+| `late_threshold_minutes` | Integer | phút cho phép trễ |
+| `is_default` | Boolean | default false |
+| `created_at` | DateTime | default now() |
+
+### `meetings` - Meeting
+| Cột | Kiểu | Ghi chú |
+|---|---|---|
+| `id` | Integer PK | autoincrement |
+| `title` | Text | |
+| `description` | Text | nullable |
+| `scheduled_start` | DateTime | |
+| `scheduled_end` | DateTime | nullable |
+| `actual_start` | DateTime | nullable |
+| `actual_end` | DateTime | nullable |
+| `location` | Text | nullable |
+| `camera_id` | Integer FK | → `cameras.id`, nullable |
+| `status` | String(20) | default `scheduled` |
+| `created_by` | Integer FK | → `users.id` |
+| `created_at` | DateTime | default now() |
+| `updated_at` | DateTime | default now() |
+
+Ràng buộc:
+- INDEX(`scheduled_start`)
+- INDEX(`status`)
+
+### `meeting_participants` - MeetingParticipant
+| Cột | Kiểu | Ghi chú |
+|---|---|---|
+| `id` | Integer PK | autoincrement |
+| `meeting_id` | Integer FK | → `meetings.id` (on delete cascade) |
+| `employee_id` | Integer FK | → `employees.id` |
+| `status` | String(20) | default `invited` |
+| `check_in_time` | DateTime | nullable |
+| `check_in_log_id` | Integer FK | → `recognition_logs.id`, nullable |
+| `note` | Text | nullable |
+
+Ràng buộc:
+- UNIQUE(`meeting_id`, `employee_id`)
+- INDEX(`meeting_id`)
+- INDEX(`employee_id`)
+
+### `notifications` - Notification
+| Cột | Kiểu | Ghi chú |
+|---|---|---|
+| `id` | Integer PK | autoincrement |
+| `user_id` | Integer FK | → `users.id` |
+| `type` | String(30) | loại thông báo |
+| `title` | Text | tiêu đề |
+| `message` | Text | nullable |
+| `is_read` | Boolean | default false |
+| `data` | JSONB | nullable |
+| `created_at` | DateTime | default now() |
+| `read_at` | DateTime | nullable |
+
+Ràng buộc:
+- INDEX(`user_id`, `is_read`)
+- INDEX(`user_id`, `created_at`)
+
 ### `unknown_queue` - UnknownQueue
 | Cột | Kiểu | Ghi chú |
 |---|---|---|
@@ -118,10 +204,16 @@ Ghi chú đồng bộ Qdrant:
 users 1--1 employees
 users 1--N employees (created_by)
 cameras 1--N recognition_logs
+cameras 1--N meetings
 employees 1--N face_vectors
 employees 1--N recognition_logs
+employees 1--N meeting_participants
+meetings 1--N meeting_participants
 users 1--N unknown_queue (resolved_by)
 users 1--N recognition_logs (resolved_by)
 users 1--N admin_logs
 users 1--N system_settings (updated_by)
+users 1--N meetings (created_by)
+recognition_logs 1--N meeting_participants (check_in_log_id)
+users 1--N notifications
 ```
