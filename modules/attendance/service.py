@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+from collections import defaultdict
 from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,6 +18,16 @@ from modules.attendance.schemas import (
 )
 
 ALLOWED_STATUSES = {"on_time", "late", "absent", "half_day", "early_leave"}
+LOCAL_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
+
+
+def _validate_status(status: str | None) -> None:
+    """Kiểm tra giá trị status có hợp lệ không."""
+    if status and status not in ALLOWED_STATUSES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Status không hợp lệ. Cho phép: {', '.join(sorted(ALLOWED_STATUSES))}",
+        )
 
 
 async def list_attendance(
@@ -26,6 +38,7 @@ async def list_attendance(
     status: str | None = None,
 ) -> list[AttendanceListItemResponse]:
     """Lấy danh sách điểm danh theo bộ lọc."""
+    _validate_status(status)
     await _ensure_attendance_records(db, date_from, date_to, employee_id)
     rows = await repository.list_attendance_records(
         db=db,
@@ -54,6 +67,7 @@ async def get_report(
     status: str | None = None,
 ) -> AttendanceReportResponse:
     """Lấy báo cáo điểm danh theo khoảng ngày."""
+    _validate_status(status)
     if date_from > date_to:
         raise HTTPException(status_code=400, detail="Ngày bắt đầu phải trước hoặc bằng ngày kết thúc")
 
@@ -78,6 +92,7 @@ async def list_my_attendance(
     status: str | None = None,
 ) -> list[AttendanceListItemResponse]:
     """Lấy lịch sử điểm danh của nhân viên đang đăng nhập."""
+    _validate_status(status)
     if not current_user.employee_id:
         raise HTTPException(status_code=400, detail="Tài khoản chưa gắn với nhân viên")
 
@@ -97,6 +112,7 @@ async def export_attendance(
     payload: AttendanceExportRequest,
 ) -> tuple[str, list[AttendanceListItemResponse]]:
     """Chuẩn bị dữ liệu export điểm danh theo bộ lọc."""
+    _validate_status(payload.status)
     if payload.format.lower() != "csv":
         raise HTTPException(status_code=400, detail="Chỉ hỗ trợ export định dạng CSV")
 
@@ -112,13 +128,18 @@ async def export_attendance(
     return payload.format.lower(), records
 
 
+# ---------------------------------------------------------------------------
+# Internal helpers
+# ---------------------------------------------------------------------------
+
+
 async def _ensure_attendance_records(
     db: AsyncSession,
     date_from: date | None,
     date_to: date | None,
     employee_id: int | None,
 ) -> None:
-    """Đảm bảo có dữ liệu điểm danh cho khoảng ngày yêu cầu."""
+    """Đảm bảo có dữ liệu điểm danh cho khoảng ngày yêu cầu (batch query)."""
     if date_from is None and date_to is None:
         date_from = date.today()
         date_to = date_from
@@ -135,11 +156,65 @@ async def _ensure_attendance_records(
 
     schedule = await repository.get_default_schedule(db)
     target_employees = await _resolve_target_employees(db, employee_id)
+    employee_ids = [e.id for e in target_employees]
 
+    # Batch fetch: 2 queries total thay vì 2 * N_employees * M_days
+    all_logs = await repository.list_confirmed_logs_for_date_range(
+        db, employee_ids, date_from, date_to,
+    )
+    all_records = await repository.list_existing_attendance_records(
+        db, employee_ids, date_from, date_to,
+    )
+
+    # Group logs theo (employee_id, local_date)
+    logs_by_emp_date: dict[tuple[int, date], list] = defaultdict(list)
+    for log in all_logs:
+        local_dt = log.captured_at.astimezone(LOCAL_TZ) if log.captured_at.tzinfo else log.captured_at
+        logs_by_emp_date[(log.employee_id, local_dt.date())].append(log)
+
+    # Group existing records theo (employee_id, date)
+    records_by_emp_date: dict[tuple[int, date], object] = {}
+    for record in all_records:
+        records_by_emp_date[(record.employee_id, record.date)] = record
+
+    # Upsert cho từng nhân viên × từng ngày
     current_date = date_from
     while current_date <= date_to:
-        await _upsert_attendance_for_date(db, current_date, target_employees, schedule)
+        for employee in target_employees:
+            key = (employee.id, current_date)
+            logs = logs_by_emp_date.get(key, [])
+
+            check_in_log = logs[0] if logs else None
+            check_out_log = logs[-1] if len(logs) > 1 else None
+
+            check_in_time = check_in_log.captured_at if check_in_log else None
+            check_out_time = check_out_log.captured_at if check_out_log else None
+            work_hours = _compute_work_hours(check_in_time, check_out_time)
+            status = _derive_status(current_date, schedule, check_in_time, check_out_time)
+
+            existing = records_by_emp_date.get(key)
+            if existing:
+                existing.check_in_time = check_in_time
+                existing.check_out_time = check_out_time
+                existing.check_in_log_id = check_in_log.id if check_in_log else None
+                existing.check_out_log_id = check_out_log.id if check_out_log else None
+                existing.status = status
+                existing.work_hours = work_hours
+            else:
+                await repository.create_attendance_record(
+                    db=db,
+                    employee_id=employee.id,
+                    target_date=current_date,
+                    check_in_time=check_in_time,
+                    check_out_time=check_out_time,
+                    check_in_log_id=check_in_log.id if check_in_log else None,
+                    check_out_log_id=check_out_log.id if check_out_log else None,
+                    status=status,
+                    work_hours=work_hours,
+                )
         current_date = current_date + timedelta(days=1)
+
+    await db.commit()
 
 
 async def _resolve_target_employees(
@@ -154,45 +229,6 @@ async def _resolve_target_employees(
     if not employee:
         raise HTTPException(status_code=404, detail="Không tìm thấy nhân viên")
     return [employee]
-
-
-async def _upsert_attendance_for_date(
-    db: AsyncSession,
-    target_date: date,
-    employees: list,
-    schedule: WorkSchedule | None,
-) -> None:
-    """Tạo hoặc cập nhật điểm danh cho danh sách nhân viên trong một ngày."""
-    for employee in employees:
-        logs = await repository.list_confirmed_logs_for_employee_date(db, employee.id, target_date)
-        check_in_log = logs[0] if logs else None
-        check_out_log = logs[-1] if logs else None
-        check_in_time = check_in_log.captured_at if check_in_log else None
-        check_out_time = check_out_log.captured_at if check_out_log else None
-        work_hours = _compute_work_hours(check_in_time, check_out_time)
-        status = _derive_status(target_date, schedule, check_in_time, check_out_time)
-
-        record = await repository.get_attendance_record(db, employee.id, target_date)
-        if record:
-            record.check_in_time = check_in_time
-            record.check_out_time = check_out_time
-            record.check_in_log_id = check_in_log.id if check_in_log else None
-            record.check_out_log_id = check_out_log.id if check_out_log else None
-            record.status = status
-            record.work_hours = work_hours
-        else:
-            await repository.create_attendance_record(
-                db=db,
-                employee_id=employee.id,
-                target_date=target_date,
-                check_in_time=check_in_time,
-                check_out_time=check_out_time,
-                check_in_log_id=check_in_log.id if check_in_log else None,
-                check_out_log_id=check_out_log.id if check_out_log else None,
-                status=status,
-                work_hours=work_hours,
-            )
-    await db.commit()
 
 
 def _derive_status(
@@ -214,10 +250,19 @@ def _derive_status(
 
     late_cutoff = schedule_start + timedelta(minutes=schedule.late_threshold_minutes)
     is_late = check_in_time > late_cutoff
+    is_early_leave = check_out_time is not None and check_out_time < schedule_end
+
+    # Half day: làm ít hơn 50% ca so với lịch
+    if check_out_time:
+        scheduled_seconds = (schedule_end - schedule_start).total_seconds()
+        actual_seconds = (check_out_time - check_in_time).total_seconds()
+        if scheduled_seconds > 0 and actual_seconds < scheduled_seconds * 0.5:
+            return "half_day"
+
     if is_late:
         return "late"
 
-    if check_out_time and check_out_time < schedule_end:
+    if is_early_leave:
         return "early_leave"
 
     return "on_time"

@@ -107,6 +107,64 @@ Body:
 - Role: `admin`
 - Response: file CSV
 
+## Meetings
+
+### `POST /api/meetings`
+- Role: `admin`
+Body:
+```json
+{
+  "title": "Weekly sync",
+  "description": "Weekly updates",
+  "scheduled_start": "2026-05-26T09:00:00Z",
+  "scheduled_end": "2026-05-26T10:00:00Z",
+  "location": "Room A",
+  "camera_id": 1
+}
+```
+
+### `GET /api/meetings`
+- Role: `admin`
+- Query: `date_from`, `date_to`, `status`
+
+### `GET /api/meetings/{meeting_id}`
+- Role: `admin`
+
+### `PATCH /api/meetings/{meeting_id}`
+- Role: `admin`
+Body: các field optional
+```json
+{
+  "title": "Weekly sync",
+  "description": "Weekly updates",
+  "scheduled_start": "2026-05-26T09:00:00Z",
+  "scheduled_end": "2026-05-26T10:00:00Z",
+  "actual_start": "2026-05-26T09:05:00Z",
+  "actual_end": "2026-05-26T10:02:00Z",
+  "location": "Room A",
+  "camera_id": 1,
+  "status": "in_progress"
+}
+```
+
+### `DELETE /api/meetings/{meeting_id}`
+- Role: `admin`
+
+### `POST /api/meetings/{meeting_id}/participants`
+- Role: `admin`
+Body:
+```json
+{
+  "employee_ids": [1, 2, 3]
+}
+```
+
+### `DELETE /api/meetings/{meeting_id}/participants/{emp_id}`
+- Role: `admin`
+
+### `GET /api/meetings/{meeting_id}/attendance`
+- Role: `admin`
+
 ## Unknown Queue
 
 ### `GET /api/unknown-queue`

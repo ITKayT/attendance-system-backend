@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from infrastructure.database.models import AttendanceRecord, Employee, RecognitionLog, WorkSchedule
+
+LOCAL_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
 
 
 async def list_attendance_records(
@@ -123,8 +126,47 @@ async def get_default_schedule(db: AsyncSession) -> WorkSchedule | None:
     return result.scalars().first()
 
 
+async def list_confirmed_logs_for_date_range(
+    db: AsyncSession,
+    employee_ids: list[int],
+    date_from: date,
+    date_to: date,
+) -> list[RecognitionLog]:
+    """Batch lấy tất cả confirmed logs trong khoảng ngày cho nhiều nhân viên."""
+    start_dt, _ = _build_day_range(date_from)
+    _, end_dt = _build_day_range(date_to)
+    query = (
+        select(RecognitionLog)
+        .where(
+            RecognitionLog.employee_id.in_(employee_ids),
+            RecognitionLog.final_label == "confirmed",
+            RecognitionLog.captured_at >= start_dt,
+            RecognitionLog.captured_at < end_dt,
+        )
+        .order_by(RecognitionLog.employee_id, RecognitionLog.captured_at.asc())
+    )
+    result = await db.execute(query)
+    return list(result.scalars().all())
+
+
+async def list_existing_attendance_records(
+    db: AsyncSession,
+    employee_ids: list[int],
+    date_from: date,
+    date_to: date,
+) -> list[AttendanceRecord]:
+    """Batch lấy tất cả attendance records trong khoảng ngày."""
+    query = select(AttendanceRecord).where(
+        AttendanceRecord.employee_id.in_(employee_ids),
+        AttendanceRecord.date >= date_from,
+        AttendanceRecord.date <= date_to,
+    )
+    result = await db.execute(query)
+    return list(result.scalars().all())
+
+
 def _build_day_range(target_date: date) -> tuple[datetime, datetime]:
-    """Tạo khoảng thời gian [start, end) cho một ngày."""
-    start_dt = datetime.combine(target_date, time.min)
+    """Tạo khoảng thời gian [start, end) cho một ngày (timezone-aware)."""
+    start_dt = datetime.combine(target_date, time.min, tzinfo=LOCAL_TZ)
     end_dt = start_dt + timedelta(days=1)
     return start_dt, end_dt
