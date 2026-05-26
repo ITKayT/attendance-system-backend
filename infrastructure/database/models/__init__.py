@@ -5,6 +5,7 @@ from infrastructure.database.models.employee import Employee
 from infrastructure.database.models.face_vector import FaceVector
 from infrastructure.database.models.meeting import Meeting
 from infrastructure.database.models.meeting_participant import MeetingParticipant
+from infrastructure.database.models.notification import Notification
 from infrastructure.database.models.recognition_log import RecognitionLog
 from infrastructure.database.models.system_setting import SystemSetting
 from infrastructure.database.models.unknown_queue import UnknownQueue
@@ -21,6 +22,7 @@ __all__ = [
     "FaceVector",
     "Meeting",
     "MeetingParticipant",
+    "Notification",
     "RecognitionLog",
     "SystemSetting",
     "UnknownQueue",

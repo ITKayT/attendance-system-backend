@@ -3,6 +3,8 @@
 ## Đang làm / vừa xong
 - Hoàn thành module Attendance (models, migration, repository/service/routes, export CSV).
 - Cập nhật API docs và DB schema cho Attendance.
+- Thêm module Notifications, Dashboard và Export (routes/service/schemas/repository).
+- Bổ sung migration và ORM cho bảng notifications.
 
 ## Quyết định quan trọng
 - Trạng thái điểm danh suy luận từ `recognition_logs.final_label = confirmed`.
@@ -13,5 +15,5 @@
 - Chưa có UI/seed dữ liệu cho `work_schedules` (cần tạo lịch mặc định để phân loại đi trễ/ra sớm chính xác).
 
 ## Bước tiếp theo
-- Triển khai module Notifications.
-- Bổ sung dashboard/export nâng cao theo yêu cầu.
+- Kết nối các sự kiện thực tế để tạo notifications (unknown face, đi trễ, meeting reminder).
+- Hoàn thiện script test performance AI.

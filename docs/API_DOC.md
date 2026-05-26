@@ -107,6 +107,86 @@ Body:
 - Role: `admin`
 - Response: file CSV
 
+## Notifications
+
+### `GET /api/me/notifications`
+- Query: `page`, `page_size`, `is_read`
+
+### `PATCH /api/me/notifications/{id}/read`
+
+### `POST /api/me/notifications/read-all`
+Body:
+```json
+{
+  "include_read": false
+}
+```
+
+### `GET /api/me/notifications/unread-count`
+
+## Dashboard
+
+### `GET /api/dashboard/stats`
+- Role: `admin`
+
+### `GET /api/dashboard/attendance-trend`
+- Query: `date_from`, `date_to`
+- Role: `admin`
+
+### `GET /api/dashboard/recognition-activity`
+- Query: `date_from`, `date_to`
+- Role: `admin`
+
+### `GET /api/dashboard/late-arrivals`
+- Query: `target_date` (optional)
+- Role: `admin`
+
+### `GET /api/dashboard/camera-status`
+- Role: `admin`
+
+## Export
+
+### `POST /api/export/attendance`
+Body:
+```json
+{
+  "date_from": "2026-05-01",
+  "date_to": "2026-05-26",
+  "employee_id": 1,
+  "status": "on_time",
+  "format": "csv"
+}
+```
+- Role: `admin`
+- Response: file CSV
+
+### `POST /api/export/recognition-logs`
+Body:
+```json
+{
+  "date_from": "2026-05-01",
+  "date_to": "2026-05-26",
+  "employee_id": 1,
+  "camera_id": 2,
+  "result_label": "sure",
+  "final_label": "confirmed",
+  "format": "csv"
+}
+```
+- Role: `admin`
+- Response: file CSV
+
+### `POST /api/export/employees`
+Body:
+```json
+{
+  "status": "active",
+  "format": "csv"
+}
+```
+- Role: `admin`
+- Response: file CSV
+
 ## Meetings
 
 ### `POST /api/meetings`

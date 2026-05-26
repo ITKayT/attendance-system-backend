@@ -139,6 +139,23 @@ Ràng buộc:
 - INDEX(`meeting_id`)
 - INDEX(`employee_id`)
 
+### `notifications` - Notification
+| Cột | Kiểu | Ghi chú |
+|---|---|---|
+| `id` | Integer PK | autoincrement |
+| `user_id` | Integer FK | → `users.id` |
+| `type` | String(30) | loại thông báo |
+| `title` | Text | tiêu đề |
+| `message` | Text | nullable |
+| `is_read` | Boolean | default false |
+| `data` | JSONB | nullable |
+| `created_at` | DateTime | default now() |
+| `read_at` | DateTime | nullable |
+
+Ràng buộc:
+- INDEX(`user_id`, `is_read`)
+- INDEX(`user_id`, `created_at`)
+
 ### `unknown_queue` - UnknownQueue
 | Cột | Kiểu | Ghi chú |
 |---|---|---|
@@ -198,4 +215,5 @@ users 1--N admin_logs
 users 1--N system_settings (updated_by)
 users 1--N meetings (created_by)
 recognition_logs 1--N meeting_participants (check_in_log_id)
+users 1--N notifications
 ```

@@ -32,6 +32,15 @@ Attendance System/
 │   │   ├── routes.py
 │   │   ├── schemas.py
 │   │   └── service.py
+│   ├── dashboard/
+│   │   ├── repository.py
+│   │   ├── routes.py
+│   │   ├── schemas.py
+│   │   └── service.py
+│   ├── export/
+│   │   ├── routes.py
+│   │   ├── schemas.py
+│   │   └── service.py
 │   ├── recognition/
 │   │   ├── orchestrator.py          # Recognition runtime chính
 │   │   ├── routes.py
@@ -64,6 +73,11 @@ Attendance System/
 │   │   ├── repository.py
 │   │   ├── routes.py
 │   │   └── service.py
+│   ├── notifications/
+│   │   ├── repository.py
+│   │   ├── routes.py
+│   │   ├── schemas.py
+│   │   └── service.py
 │   ├── recognition_logs/
 │   │   ├── repository.py
 │   │   ├── routes.py
@@ -88,6 +102,7 @@ Attendance System/
 │   │       ├── user.py
 │   │       ├── face_vector.py
 │   │       ├── recognition_log.py
+│   │       ├── notification.py
 │   │       ├── work_schedule.py
 │   │       ├── meeting.py
 │   │       ├── meeting_participant.py
@@ -125,8 +140,10 @@ Attendance System/
 - `main.py` include `api.router` tại prefix `/api`
 - `api/router.py` hiện include trực tiếp:
   - `modules.auth.routes` tại `/api/auth/*`
+  - `modules.attendance.routes` tại `/api/attendance/*` và `/api/me/attendance`
   - `modules.recognition.routes` tại `/api/recognition` và `/api/recognition/confirm`
   - `modules.me.routes` tại `/api/me/*`
+  - `modules.notifications.routes` tại `/api/me/notifications/*`
   - `modules.meetings.routes` tại `/api/meetings/*`
   - `modules.unknown_queue.routes` tại `/api/unknown-queue/*`
   - `modules.employees.routes` tại `/api/employees/*`
@@ -134,6 +151,8 @@ Attendance System/
   - `modules.recognition_logs.routes` tại `/api/recognition-logs`
   - `modules.settings.routes` tại `/api/settings/*`
   - `modules.cleanup.routes` tại `/api/cleanup/run`
+  - `modules.dashboard.routes` tại `/api/dashboard/*`
+  - `modules.export.routes` tại `/api/export/*`
 
 Các file `api/auth.py`, `api/me.py`, `api/recognize.py`, `api/confirm.py`, `api/admin.py` không còn nằm trong flow route chính.
 
@@ -141,8 +160,10 @@ Các file `api/auth.py`, `api/me.py`, `api/recognize.py`, `api/confirm.py`, `api
 
 Các route domain hiện gọi trực tiếp service domain:
 - `modules.auth.routes` xử lý login
+- `modules.attendance.routes` gọi `modules.attendance.service`
 - `modules.recognition.routes` gọi `modules.recognition.service`
 - `modules.me.routes` gọi `modules.me.service`
+- `modules.notifications.routes` gọi `modules.notifications.service`
 - `modules.meetings.routes` gọi `modules.meetings.service`
 - `modules.employees.routes` gọi `modules.employees.service`
 - `modules.users.routes` gọi `modules.users.service`
@@ -150,6 +171,8 @@ Các route domain hiện gọi trực tiếp service domain:
 - `modules.settings.routes` gọi `modules.settings.service`
 - `modules.cleanup.routes` gọi `modules.cleanup.service`
 - `modules.recognition_logs.routes` gọi `modules.recognition_logs.service`
+- `modules.dashboard.routes` gọi `modules.dashboard.service`
+- `modules.export.routes` gọi `modules.export.service`
 
 Repository/query layer đang chạy thật:
 - `modules.employees.repository`
@@ -158,6 +181,9 @@ Repository/query layer đang chạy thật:
 - `modules.unknown_queue.repository`
 - `modules.recognition_logs.repository`
 - `modules.settings.repository`
+- `modules.attendance.repository`
+- `modules.notifications.repository`
+- `modules.dashboard.repository`
 
 `db/admin_repository.py` hiện chỉ còn là legacy query layer để rollback, không còn là data path chính của service mới.
 
