@@ -46,6 +46,11 @@ Attendance System/
 │   │   ├── routes.py
 │   │   ├── schemas.py
 │   │   └── service.py
+│   ├── meetings/
+│   │   ├── repository.py
+│   │   ├── routes.py
+│   │   ├── schemas.py
+│   │   └── service.py
 │   ├── employees/
 │   │   ├── repository.py
 │   │   ├── routes.py
@@ -84,6 +89,8 @@ Attendance System/
 │   │       ├── face_vector.py
 │   │       ├── recognition_log.py
 │   │       ├── work_schedule.py
+│   │       ├── meeting.py
+│   │       ├── meeting_participant.py
 │   │       ├── unknown_queue.py
 │   │       ├── system_setting.py
 │   │       ├── admin_log.py
@@ -120,6 +127,7 @@ Attendance System/
   - `modules.auth.routes` tại `/api/auth/*`
   - `modules.recognition.routes` tại `/api/recognition` và `/api/recognition/confirm`
   - `modules.me.routes` tại `/api/me/*`
+  - `modules.meetings.routes` tại `/api/meetings/*`
   - `modules.unknown_queue.routes` tại `/api/unknown-queue/*`
   - `modules.employees.routes` tại `/api/employees/*`
   - `modules.users.routes` tại `/api/users/*` và `/api/employees/{emp_id}/account`
@@ -135,6 +143,7 @@ Các route domain hiện gọi trực tiếp service domain:
 - `modules.auth.routes` xử lý login
 - `modules.recognition.routes` gọi `modules.recognition.service`
 - `modules.me.routes` gọi `modules.me.service`
+- `modules.meetings.routes` gọi `modules.meetings.service`
 - `modules.employees.routes` gọi `modules.employees.service`
 - `modules.users.routes` gọi `modules.users.service`
 - `modules.unknown_queue.routes` gọi `modules.unknown_queue.service`
@@ -145,6 +154,7 @@ Các route domain hiện gọi trực tiếp service domain:
 Repository/query layer đang chạy thật:
 - `modules.employees.repository`
 - `modules.users.repository`
+- `modules.meetings.repository`
 - `modules.unknown_queue.repository`
 - `modules.recognition_logs.repository`
 - `modules.settings.repository`
