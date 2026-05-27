@@ -26,6 +26,12 @@ class Settings(BaseSettings):
     SECRET_KEY: str
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
 
+    # AI server
+    AI_SERVER_HOST: str = "172.16.75.66"
+    AI_SERVER_EMBED_PORT: int = 8001
+    AI_SERVER_PREFIX: str = "/api/v1"
+    AI_SERVER_TIMEOUT: int = 10
+
     # Thresholds (Buffalo_L cosine similarity)
     SURE_THRESHOLD: float = 0.40     # similarity >= này + gap >= GAP_MIN → SURE
     REVIEW_LOW: float = 0.25         # similarity trong khoảng này hoặc gap GAP_MIN <→ REVIEW

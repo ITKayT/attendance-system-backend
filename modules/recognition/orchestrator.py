@@ -2,9 +2,9 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from infrastructure.ai_client import extract_face_data
 from infrastructure.settings.runtime_settings import get_runtime_settings
 from infrastructure.vector_db import qdrant_client
-from ai_server import embedder
 from modules.recognition import review_handler, scorer, sure_handler, unknown_handler
 
 
@@ -13,7 +13,7 @@ async def process_recognition(
     image_bytes: bytes,
     camera_id: int | str | None,
 ) -> dict[str, Any]:
-    face_data = embedder.extract_face_data(image_bytes)
+    face_data = extract_face_data(image_bytes)
     if face_data is None:
         return {"label": "no_face"}
 
