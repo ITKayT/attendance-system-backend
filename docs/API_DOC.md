@@ -363,4 +363,3 @@ Fields hiện có:
 - `admin`: dùng toàn bộ APIs
 - `reviewer`: `unknown-queue`, `recognition-logs`, `employees/{id}/recognition-logs`, self-service
 - `employee`: self-service
-s
