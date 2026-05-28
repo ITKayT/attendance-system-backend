@@ -50,13 +50,14 @@ Body:
 }
 ```
 
-Actions:
-- `sure_ok`
-- `sure_wrong_choose`
-- `sure_wrong_no_match`
-- `review_correct`
-- `review_choose`
-- `review_no_match`
+Actions theo `label` của recognition log:
+- `sure`: `sure_ok`, `sure_wrong_choose`, `sure_wrong_no_match`
+- `review`: `review_correct`, `review_choose`, `review_no_match`
+- `unknown`: `review_no_match`
+
+Lỗi thường gặp:
+- `400`: action không hợp lệ, action không phù hợp với `label`, hoặc thiếu `employee_id` cho action chọn nhân viên
+- `404`: không tìm thấy `recognition_log_id`
 
 ## Me
 
@@ -273,6 +274,7 @@ Body:
 ### `GET /api/employees`
 - Query: `status`
 - Role: `admin`
+- `status`: `active`, `inactive`, `deleted`
 
 ### `POST /api/employees`
 - `multipart/form-data`
@@ -284,7 +286,12 @@ Body:
 
 ### `DELETE /api/employees/{emp_id}`
 ### `POST /api/employees/{emp_id}/reactivate`
-### `DELETE /api/employees/{emp_id}/permanent`
+### `POST /api/employees/{emp_id}/anonymize`
+- Giữ `employees.id` và `users.id` để bảo toàn dữ liệu lịch sử/FK
+- Ghi đè thông tin cá nhân, khóa account liên kết, xóa avatar, xóa ảnh recognition log của employee
+- Xóa hẳn toàn bộ `face_vectors` trong DB và point tương ứng trong Qdrant
+- Sau khi anonymize, `employees.status = "deleted"` và không thể reactivate
+
 ### `PATCH /api/employees/{emp_id}/avatar`
 - `multipart/form-data`
 - Field: `avatar`
@@ -295,6 +302,7 @@ Body:
 - Field: `vector_images`
 
 ### `DELETE /api/employees/{emp_id}/vectors/{vec_id}`
+- Xóa hẳn vector trong DB và point tương ứng trong Qdrant
 
 ### `GET /api/employees/{emp_id}/recognition-logs`
 - Query: `date_from`, `date_to`, `limit`

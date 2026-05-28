@@ -63,13 +63,13 @@ async def reactivate_employee(
     return await service.reactivate_employee(db=db, emp_id=emp_id)
 
 
-@router.delete("/employees/{emp_id}/permanent", response_model=AdminActionResponse)
-async def permanently_delete_employee(
+@router.post("/employees/{emp_id}/anonymize", response_model=AdminActionResponse)
+async def anonymize_employee(
     emp_id: int,
     db: AsyncSession = Depends(get_db),
     _current_user=Depends(require_roles("admin")),
 ):
-    return await service.permanently_delete_employee(db=db, emp_id=emp_id)
+    return await service.anonymize_employee(db=db, emp_id=emp_id)
 
 
 @router.patch("/employees/{emp_id}/avatar", response_model=AdminActionResponse)

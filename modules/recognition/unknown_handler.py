@@ -19,11 +19,12 @@ async def handle(
     vector: list[float],
     image_bytes: bytes,
     camera_id: int | str | None,
-    face_quality: float,
+    face_quality: float | None,
     top_score: float | None,
     dedup_threshold: float,
 ) -> dict[str, Any]:
     recognition_log_path = await save_recognition_log_image(image_bytes)
+    effective_face_quality = face_quality if face_quality is not None else 0.0
 
     if isinstance(camera_id, str):
         camera_id = int(camera_id)
@@ -44,8 +45,8 @@ async def handle(
         best_match.attempt_count += 1
         best_match.last_seen_at = func.now()
 
-        if face_quality > (best_match.face_quality or 0):
-            best_match.face_quality = face_quality
+        if effective_face_quality > (best_match.face_quality or 0):
+            best_match.face_quality = effective_face_quality
             best_match.image_path = await copy_to_unknown_queue(recognition_log_path)
             best_match.vector = vector
     else:
@@ -53,7 +54,7 @@ async def handle(
             UnknownQueue(
                 image_path=await copy_to_unknown_queue(recognition_log_path),
                 vector=vector,
-                face_quality=face_quality,
+                face_quality=effective_face_quality,
                 attempt_count=1,
             )
         )

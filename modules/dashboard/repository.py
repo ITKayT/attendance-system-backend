@@ -10,7 +10,7 @@ from infrastructure.database.models import AttendanceRecord, Camera, Employee, R
 
 async def count_employees(db: AsyncSession) -> int:
     """Đếm tổng số nhân viên."""
-    query = select(func.count()).select_from(Employee)
+    query = select(func.count()).select_from(Employee).where(Employee.status != "deleted")
     result = await db.execute(query)
     return int(result.scalar() or 0)
 

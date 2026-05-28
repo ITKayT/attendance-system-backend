@@ -10,6 +10,21 @@ from modules.recognition.runtime_store import temp_vectors
 from modules.recognition.schemas import ConfirmRequest, ConfirmResponse, RecognizeResponse
 from storage.image_store import copy_to_unknown_queue, copy_to_vector_source
 
+VALID_CONFIRM_ACTIONS = {
+    "sure_ok",
+    "sure_wrong_choose",
+    "sure_wrong_no_match",
+    "review_correct",
+    "review_choose",
+    "review_no_match",
+}
+
+CONFIRM_ACTIONS_BY_LABEL = {
+    "sure": {"sure_ok", "sure_wrong_choose", "sure_wrong_no_match"},
+    "review": {"review_correct", "review_choose", "review_no_match"},
+    "unknown": {"review_no_match"},
+}
+
 
 async def recognize_face(
     db: AsyncSession,
@@ -20,6 +35,8 @@ async def recognize_face(
 
     if result["label"] == "no_face":
         return RecognizeResponse(label="no_face")
+
+    await db.commit()
 
     emp_id = result.get("employee_id")
     employee_info = None
@@ -47,12 +64,19 @@ async def confirm_recognition(
     db: AsyncSession,
     req: ConfirmRequest,
 ) -> ConfirmResponse:
+    if req.action not in VALID_CONFIRM_ACTIONS:
+        raise HTTPException(status_code=400, detail="Action khong hop le")
+
     query = select(RecognitionLog).where(RecognitionLog.id == req.recognition_log_id)
     result = await db.execute(query)
     log_entry = result.scalar_one_or_none()
 
     if not log_entry:
         raise HTTPException(status_code=404, detail="Khong tim thay recognition_log_id")
+
+    allowed_actions = CONFIRM_ACTIONS_BY_LABEL.get(log_entry.result_label, set())
+    if req.action not in allowed_actions:
+        raise HTTPException(status_code=400, detail="Action khong phu hop voi recognition label")
 
     if log_entry.resolved_at is not None:
         return ConfirmResponse(success=True, message="recognition_log da duoc xu ly")

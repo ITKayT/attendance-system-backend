@@ -97,6 +97,12 @@ async def delete_face_vectors_by_employee_id(db: AsyncSession, employee_id: int)
     await db.execute(delete(FaceVector).where(FaceVector.employee_id == employee_id))
 
 
+async def list_recognition_logs_by_employee_id(db: AsyncSession, employee_id: int) -> list[RecognitionLog]:
+    query = select(RecognitionLog).where(RecognitionLog.employee_id == employee_id)
+    result = await db.execute(query)
+    return list(result.scalars().all())
+
+
 async def clear_employee_links_in_logs(db: AsyncSession, employee_id: int) -> None:
     query = select(RecognitionLog).where(RecognitionLog.employee_id == employee_id)
     result = await db.execute(query)

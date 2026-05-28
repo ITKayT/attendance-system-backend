@@ -37,7 +37,7 @@ Tài liệu này tập trung vào tính năng và thứ tự build. Contract chi
 - Tạo nhân viên
 - Cập nhật avatar
 - Quản lý vectors
-- Deactivate / reactivate / permanent delete
+- Deactivate / reactivate / anonymize
 - Xem recognition logs theo employee
 
 ### Users / Account
@@ -117,7 +117,7 @@ Các hướng đáng cân nhắc:
   - sort theo `last_seen_at` hoặc `attempt_count`
   - badge chất lượng ảnh
 - Employee:
-  - badge `active/inactive`
+  - badge `active/inactive/deleted`
   - cảnh báo employee chưa có đủ vectors
   - preview ảnh nguồn vector
 - Recognition Logs:

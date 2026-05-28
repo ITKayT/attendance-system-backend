@@ -20,7 +20,7 @@
 | `full_name` | Text | |
 | `employee_code` | String(50) unique | |
 | `avatar_path` | Text | nullable, ảnh đại diện hiện tại |
-| `status` | String(20) | default `active` |
+| `status` | String(20) | default `active`; `active`, `inactive`, `deleted` |
 | `metadata` | JSONB | default `{}` |
 | `created_at` | DateTime | default now() |
 | `created_by` | Integer FK | → `users.id`, nullable |
@@ -54,7 +54,8 @@ Ghi chú đồng bộ Qdrant:
 - Mỗi bản ghi active trong `face_vectors` cần có point tương ứng trong Qdrant.
 - `qdrant_point_id` là id point trong Qdrant.
 - Payload point dùng `face_vec_id` để trỏ ngược về `face_vectors.id`.
-- Khi vector bị deactivate/delete, backend cập nhật hoặc xóa point tương ứng trong Qdrant.
+- Khi employee bị deactivate/reactivate, backend cập nhật payload `is_active` trong Qdrant.
+- Khi admin xóa một vector riêng hoặc anonymize employee, backend xóa hẳn row `face_vectors` và point tương ứng trong Qdrant.
 
 ### `recognition_logs` - RecognitionLog
 | Cột | Kiểu | Ghi chú |
@@ -217,3 +218,10 @@ users 1--N meetings (created_by)
 recognition_logs 1--N meeting_participants (check_in_log_id)
 users 1--N notifications
 ```
+
+## Quy ước xóa/anonymize
+
+- Xóa mềm employee: `employees.status = inactive`, khóa account liên kết bằng `users.is_active = false`, tắt toàn bộ vector DB/Qdrant; có thể reactivate.
+- Reactivate employee: chỉ áp dụng cho `status = inactive`, bật lại account liên kết và các vector còn tồn tại.
+- Anonymize employee: `employees.status = deleted`, giữ `employees.id` và `users.id` để bảo toàn FK/lịch sử, ghi đè PII, khóa account, xóa avatar, xóa ảnh recognition log của employee, xóa hẳn `face_vectors` và Qdrant points.
+- Employee `deleted` không được reactivate.

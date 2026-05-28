@@ -16,11 +16,12 @@ def _build_multipart(image_bytes: bytes, filename: str) -> tuple[bytes, str]:
 
     lines.append(b"--" + boundary.encode("ascii"))
     lines.append(
-        ("Content-Disposition: form-data; name=\"image\"; filename=\"%s\"\r\n" % filename).encode(
+        ("Content-Disposition: form-data; name=\"image\"; filename=\"%s\"" % filename).encode(
             "utf-8"
         )
     )
-    lines.append(b"Content-Type: image/jpeg\r\n\r\n")
+    lines.append(b"Content-Type: image/jpeg")
+    lines.append(b"")
     lines.append(image_bytes)
     lines.append(b"--" + boundary.encode("ascii") + b"--\r\n")
 
@@ -69,6 +70,8 @@ def _extract_face_data(data: Any) -> dict | None:
     det_score = data.get("det_score")
     if det_score is None and isinstance(data.get("data"), dict):
         det_score = data.get("data", {}).get("det_score")
+    if face_quality is None:
+        face_quality = det_score
 
     return {
         "vector": vector,
