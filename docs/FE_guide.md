@@ -1,143 +1,69 @@
 # FE Guide
 
-Tài liệu này tập trung vào tính năng và thứ tự build. Contract chi tiết xem tại [API_DOC.md](./API_DOC.md).
+Contract chi tiết nằm ở [API_DOC.md](./API_DOC.md). File này chỉ ghi hướng dẫn build, UX, và các quy ước FE nên áp dụng.
 
-## 1. Tính năng chính
+## Thứ Tự Build
 
-### Auth
-- Login
-- Lưu token
-- Route guard theo role
+1. Login, auth context, token storage, route guard theo role.
+2. Recognition Mode cho tablet/camera.
+3. Unknown Queue.
+4. Recognition Logs.
+5. Employee List.
+6. Employee Detail với các tab `Info`, `Vectors`, `History`, `Account`.
+7. Settings và Cleanup.
+8. Dashboard, Attendance, Export.
+9. Self-service.
 
-### Recognition Mode
-- Không cần login, có thể public để phục vụ tablet ở cổng
-- Chụp hoặc upload ảnh
-- Gọi `POST /api/recognition`
-- Xử lý 4 trạng thái:
-  - `sure`
-  - `review`
-  - `unknown`
-  - `no_face`
-- Gọi `POST /api/recognition/confirm` khi cần confirm
+## Recognition Mode
 
-### Self-service
-- Xem profile
-- Sửa profile
-- Đổi mật khẩu
-- Xem recognition logs hôm nay
+- Nên là trang riêng, ít thao tác, phù hợp tablet đặt ở cổng.
+- Hiển thị camera preview lớn, trạng thái loading rõ, và popup kết quả dễ đọc.
+- Nên có cooldown sau mỗi lần nhận diện để tránh gửi request liên tục.
+- Nên hỗ trợ full-screen mode.
+- Nếu API trả lỗi AI service `502`, hiển thị là lỗi hệ thống/tạm thời, không hiển thị như `no_face`.
 
-### Unknown Queue
-- Xem danh sách
-- Gán vào employee cũ
-- Tạo employee mới từ queue
-- Reject queue item
+## Unknown Queue
 
-### Employees
-- Danh sách nhân viên
-- Tạo nhân viên
-- Cập nhật avatar
-- Quản lý vectors
-- Deactivate / reactivate / anonymize
-- Xem recognition logs theo employee
+- Dùng card list có ảnh lớn, `attempt_count`, thời gian thấy lần đầu/lần cuối.
+- Action nhanh: gán vào employee cũ, tạo employee mới, từ chối.
+- Nên dùng modal chọn employee và chỉ hiển thị employee chưa bị xóa.
+- Nên có sort theo `last_seen_at` hoặc `attempt_count`.
 
-### Users / Account
-- Xem account theo employee
-- Tạo account
-- Reset password
-- Khóa / mở account
+## Employee UX
 
-### Recognition Logs
-- Danh sách log tổng
-- Filter theo ngày / camera / employee / label
+- Employee deleted không xuất hiện trong danh sách thường. FE không cần filter `deleted` như một trạng thái quản trị thường ngày.
+- Badge nên dùng: `active`, `inactive`.
+- `anonymize` là thao tác phá hủy dữ liệu cá nhân/sinh trắc, cần confirm dialog rõ ràng.
+- `deactivate` có thể phục hồi; `anonymize` không phục hồi.
+- Vector delete là xóa thật, nên có confirm dialog riêng.
+- Employee detail nên cảnh báo khi nhân viên active nhưng chưa có vector.
 
-### Settings
-- Xem settings
-- Sửa settings
-- Reset settings
+## Recognition Logs
 
-### Cleanup
-- Chạy cleanup thủ công
+- Nên có filter preset: hôm nay, 7 ngày, chưa confirm.
+- Bảng nên có preview ảnh nếu `face_image_url` tồn tại.
+- Một số log có thể không còn ảnh hoặc employee name do cleanup/anonymize; UI cần hiển thị fallback thay vì crash.
 
-## 2. Thứ tự build nên làm
+## Settings
 
-1. Login + auth context + route guard
-2. Recognition Mode
-3. Unknown Queue
-4. Recognition Logs
-5. Employee List
-6. Employee Detail: `Info`, `Vectors`, `History`
-7. Account tab
-8. Settings + Cleanup
-9. Self-service
+- Các threshold là số nhạy cảm; nên validate range ở FE trước khi gửi.
+- Nên cảnh báo nếu threshold nhập quá thấp/quá cao so với default.
+- `Reset default` và `Cleanup now` nên có confirm dialog.
 
-## 3. Đề xuất màn hình
+## Self-Service
 
-### Recognition Mode
-- Trang riêng, ít click
-- Có camera preview
-- Có loading state
-- Có popup kết quả rõ ràng
+- Có thể crop avatar trước upload để tăng chất lượng vector.
+- Đổi mật khẩu nên validate độ dài và confirm password ở FE.
+- Nếu account bị khóa hoặc employee bị anonymize, backend sẽ chặn login; FE chỉ cần xử lý lỗi auth bình thường.
 
-### Unknown Queue
-- Card list có ảnh lớn
-- Action nhanh: `Gán`, `Tạo mới`, `Từ chối`
-- Nên có modal chọn employee
+## Role-Based UI
 
-### Employee List
-- Table hoặc card list
-- Nên có filter `status`
-- Nên có search FE theo `full_name` / `employee_code`
+- `admin`: hiển thị toàn bộ màn hình quản trị.
+- `reviewer`: hiển thị Unknown Queue, Recognition Logs, Employee History nếu cần, và self-service.
+- `employee`: chỉ self-service.
 
-### Employee Detail
-- Tab:
-  - `Info`
-  - `Vectors`
-  - `History`
-  - `Account`
+## Image Rendering
 
-### Recognition Logs
-- Filter bar ở trên
-- Bảng có preview ảnh
-- Click row xem chi tiết
-
-### Settings
-- Form số đơn giản
-- `Reset default`
-- Khu vực `Cleanup now` riêng
-
-## 4. Brainstorm tính năng
-
-Các hướng đáng cân nhắc:
-- Recognition Mode:
-  - auto-capture
-  - cooldown sau mỗi lần nhận diện
-  - full-screen mode cho tablet
-- Unknown Queue:
-  - batch review
-  - sort theo `last_seen_at` hoặc `attempt_count`
-  - badge chất lượng ảnh
-- Employee:
-  - badge `active/inactive/deleted`
-  - cảnh báo employee chưa có đủ vectors
-  - preview ảnh nguồn vector
-- Recognition Logs:
-  - preset filter `Hôm nay`, `7 ngày`, `Chưa confirm`
-  - quick filter theo `result_label`
-- Settings:
-  - cảnh báo threshold nhập không hợp lý
-  - confirm dialog cho reset / cleanup
-- Self-service:
-  - crop avatar trước upload
-  - đổi mật khẩu có validate strength
-
-## 5. Quyền hiển thị UI
-
-- `admin`: tất cả màn hình
-- `reviewer`: `unknown-queue`, `recognition-logs`, self-service
-- `employee`: self-service
-
-## 6. Ghi chú ngắn
-
-- Dùng các field URL để render ảnh
-- Recognition APIs đang public
-- Self-service luôn đi qua `/api/me/*`
+- Ưu tiên dùng các field `*_url` từ API.
+- Nếu URL null, hiển thị placeholder.
+- Không tự ghép URL từ path trừ khi API chưa cung cấp URL.

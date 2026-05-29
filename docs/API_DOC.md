@@ -1,47 +1,59 @@
-# API cho Frontend
-(Base URL có thể thay đổi tùy môi trường, ví dụ staging hoặc production)
-- Base URL: `http://localhost:8000/api`
-- Ảnh public: `http://localhost:8000/media/<path>`
-- Auth: `Authorization: Bearer <token>` cho mọi route trừ `auth` và `recognition`
+# API Documentation
+
+Base URL: `http://172.16.75.43:8000/api`
+
+Media URL: `http://172.16.75.43:8000/media/<path>`
+
+Auth: use `Authorization: Bearer <token>` for every route except `/health`, `/api/auth/login`, `/api/recognition`, and `/api/recognition/confirm`.
+
+Deleted employees: `employees.status = "deleted"` is treated as removed. List/detail/export/account/attendance/meeting APIs exclude deleted employees. `POST /api/employees/{emp_id}/anonymize` is the only operation allowed to see an already deleted employee, so repeated calls are idempotent.
+
+## System
+
+### `GET /health`
+- Public.
+- Returns server liveness.
 
 ## Auth
 
 ### `POST /api/auth/login`
-Body:
+- Public.
+- Body:
 ```json
 {
   "username": "admin",
   "password": "admin123"
 }
 ```
-
-Response:
+- Response:
 ```json
 {
   "access_token": "jwt_token",
   "token_type": "bearer"
 }
 ```
+- Users linked to deleted employees cannot login.
 
 ## Recognition
 
 ### `POST /api/recognition`
-- Public
+- Public.
 - `multipart/form-data`
 - Fields:
-  - `image`: file bắt buộc
-  - `camera_id`: optional
-
-Response:
-- `label = "sure"`: có `recognition_log_id`, `employee`, `score`
-- `label = "review"`: có `recognition_log_id`, `employee`, `score`, `candidates`
-- `label = "unknown"`: có `recognition_log_id`
-- `label = "no_face"`
+  - `image`: required file.
+  - `camera_id`: optional integer.
+- Response labels:
+  - `sure`: includes `recognition_log_id`, `employee`, `score`.
+  - `review`: includes `recognition_log_id`, `employee`, `score`, `candidates`.
+  - `unknown`: includes `recognition_log_id`.
+  - `no_face`: no face detected.
+- Error notes:
+  - `400`: invalid image rejected by AI service.
+  - `502`: AI service unavailable or invalid AI response.
 
 ### `POST /api/recognition/confirm`
-- Public
-
-Body:
+- Public.
+- Body:
 ```json
 {
   "recognition_log_id": 105,
@@ -49,25 +61,28 @@ Body:
   "employee_id": 2
 }
 ```
-
-Actions theo `label` của recognition log:
-- `sure`: `sure_ok`, `sure_wrong_choose`, `sure_wrong_no_match`
-- `review`: `review_correct`, `review_choose`, `review_no_match`
-- `unknown`: `review_no_match`
-
-Lỗi thường gặp:
-- `400`: action không hợp lệ, action không phù hợp với `label`, hoặc thiếu `employee_id` cho action chọn nhân viên
-- `404`: không tìm thấy `recognition_log_id`
+- Valid actions by original recognition label:
+  - `sure`: `sure_ok`, `sure_wrong_choose`, `sure_wrong_no_match`
+  - `review`: `review_correct`, `review_choose`, `review_no_match`
+  - `unknown`: `review_no_match`
+- `employee_id` is required for `sure_wrong_choose` and `review_choose`.
+- Common errors:
+  - `400`: invalid action, action does not match log label, or missing required `employee_id`.
+  - `404`: `recognition_log_id` not found.
 
 ## Me
 
 ### `GET /api/me/profile`
+- Roles: `admin`, `reviewer`, `employee`.
+
 ### `PATCH /api/me/profile`
+- Roles: `admin`, `reviewer`, `employee`.
 - `multipart/form-data`
-- Fields optional: `full_name`, `email`, `avatar`
+- Optional fields: `full_name`, `email`, `avatar`.
 
 ### `PATCH /api/me/password`
-Body:
+- Roles: `admin`, `reviewer`, `employee`.
+- Body:
 ```json
 {
   "current_password": "old_password",
@@ -76,26 +91,29 @@ Body:
 ```
 
 ### `GET /api/me/recognition-logs/today`
-- Query: `limit`
+- Roles: `admin`, `reviewer`, `employee`.
+- Query: `limit`.
+
+### `GET /api/me/attendance`
+- Roles: `admin`, `reviewer`, `employee`.
+- Query: `date_from`, `date_to`, `status`.
 
 ## Attendance
 
 ### `GET /api/attendance`
-- Query: `date_from`, `date_to`, `employee_id`, `status`
-- Role: `admin`
+- Role: `admin`.
+- Query: `date_from`, `date_to`, `employee_id`, `status`.
 
 ### `GET /api/attendance/today`
-- Role: `admin`
+- Role: `admin`.
 
 ### `GET /api/attendance/report`
-- Query: `date_from`, `date_to`, `employee_id`, `status`
-- Role: `admin`
-
-### `GET /api/me/attendance`
-- Query: `date_from`, `date_to`, `status`
+- Role: `admin`.
+- Query: `date_from`, `date_to`, `employee_id`, `status`.
 
 ### `POST /api/attendance/export`
-Body:
+- Role: `admin`.
+- Body:
 ```json
 {
   "date_from": "2026-05-01",
@@ -105,50 +123,50 @@ Body:
   "format": "csv"
 }
 ```
-- Role: `admin`
-- Response: file CSV
+- Response: CSV file.
 
 ## Notifications
 
 ### `GET /api/me/notifications`
-- Query: `page`, `page_size`, `is_read`
+- Query: `page`, `page_size`, `is_read`.
 
-### `PATCH /api/me/notifications/{id}/read`
+### `GET /api/me/notifications/unread-count`
+
+### `PATCH /api/me/notifications/{notification_id}/read`
 
 ### `POST /api/me/notifications/read-all`
-Body:
+- Body:
 ```json
 {
   "include_read": false
 }
 ```
 
-### `GET /api/me/notifications/unread-count`
-
 ## Dashboard
 
 ### `GET /api/dashboard/stats`
-- Role: `admin`
+- Role: `admin`.
 
 ### `GET /api/dashboard/attendance-trend`
-- Query: `date_from`, `date_to`
-- Role: `admin`
+- Role: `admin`.
+- Query: `date_from`, `date_to`.
 
 ### `GET /api/dashboard/recognition-activity`
-- Query: `date_from`, `date_to`
-- Role: `admin`
+- Role: `admin`.
+- Query: `date_from`, `date_to`.
 
 ### `GET /api/dashboard/late-arrivals`
-- Query: `target_date` (optional)
-- Role: `admin`
+- Role: `admin`.
+- Query: `target_date`.
 
 ### `GET /api/dashboard/camera-status`
-- Role: `admin`
+- Role: `admin`.
 
 ## Export
 
 ### `POST /api/export/attendance`
-Body:
+- Role: `admin`.
+- Body:
 ```json
 {
   "date_from": "2026-05-01",
@@ -158,11 +176,11 @@ Body:
   "format": "csv"
 }
 ```
-- Role: `admin`
-- Response: file CSV
+- Response: CSV file.
 
 ### `POST /api/export/recognition-logs`
-Body:
+- Role: `admin`.
+- Body:
 ```json
 {
   "date_from": "2026-05-01",
@@ -174,25 +192,25 @@ Body:
   "format": "csv"
 }
 ```
-- Role: `admin`
-- Response: file CSV
+- Response: CSV file.
 
 ### `POST /api/export/employees`
-Body:
+- Role: `admin`.
+- Body:
 ```json
 {
   "status": "active",
   "format": "csv"
 }
 ```
-- Role: `admin`
-- Response: file CSV
+- `status` is optional. Deleted employees are always excluded.
+- Response: CSV file.
 
 ## Meetings
 
 ### `POST /api/meetings`
-- Role: `admin`
-Body:
+- Role: `admin`.
+- Body:
 ```json
 {
   "title": "Weekly sync",
@@ -205,15 +223,15 @@ Body:
 ```
 
 ### `GET /api/meetings`
-- Role: `admin`
-- Query: `date_from`, `date_to`, `status`
+- Role: `admin`.
+- Query: `date_from`, `date_to`, `status`.
 
 ### `GET /api/meetings/{meeting_id}`
-- Role: `admin`
+- Role: `admin`.
 
 ### `PATCH /api/meetings/{meeting_id}`
-- Role: `admin`
-Body: các field optional
+- Role: `admin`.
+- Body: all fields optional.
 ```json
 {
   "title": "Weekly sync",
@@ -229,91 +247,116 @@ Body: các field optional
 ```
 
 ### `DELETE /api/meetings/{meeting_id}`
-- Role: `admin`
+- Role: `admin`.
 
 ### `POST /api/meetings/{meeting_id}/participants`
-- Role: `admin`
-Body:
+- Role: `admin`.
+- Body:
 ```json
 {
   "employee_ids": [1, 2, 3]
 }
 ```
+- Deleted employees are rejected.
 
 ### `DELETE /api/meetings/{meeting_id}/participants/{emp_id}`
-- Role: `admin`
+- Role: `admin`.
 
 ### `GET /api/meetings/{meeting_id}/attendance`
-- Role: `admin`
+- Role: `admin`.
 
 ## Unknown Queue
 
 ### `GET /api/unknown-queue`
-- Roles: `admin`, `reviewer`
+- Roles: `admin`, `reviewer`.
 
 ### `POST /api/unknown-queue/{queue_id}/assign`
-Body:
+- Roles: `admin`, `reviewer`.
+- Body:
 ```json
 {
   "employee_id": 1
 }
 ```
+- Deleted employees are rejected.
 
 ### `POST /api/unknown-queue/{queue_id}/create`
+- Roles: `admin`, `reviewer`.
 - `multipart/form-data`
 - Fields:
-  - `full_name`
-  - `employee_code`
-  - `avatar`: optional
-  - `vector_images`: optional, nhiều file
+  - `full_name`: required.
+  - `employee_code`: required.
+  - `avatar`: optional.
+  - `vector_images`: optional multiple files.
 
 ### `POST /api/unknown-queue/{queue_id}/reject`
+- Roles: `admin`, `reviewer`.
 
 ## Employees
 
 ### `GET /api/employees`
-- Query: `status`
-- Role: `admin`
-- `status`: `active`, `inactive`, `deleted`
+- Role: `admin`.
+- Query: `status`.
+- Supported visible statuses: `active`, `inactive`.
+- Deleted employees are always excluded, including when `status=deleted`.
 
 ### `POST /api/employees`
+- Role: `admin`.
 - `multipart/form-data`
 - Fields:
-  - `full_name`
-  - `employee_code`
-  - `avatar`
-  - `vector_images`: optional
+  - `full_name`: required.
+  - `employee_code`: required.
+  - `avatar`: required.
+  - `vector_images`: optional multiple files.
 
 ### `DELETE /api/employees/{emp_id}`
+- Role: `admin`.
+- Deactivates employee: `status = "inactive"`, linked user inactive, vectors inactive in DB/Qdrant.
+- Can be restored with reactivate.
+
 ### `POST /api/employees/{emp_id}/reactivate`
+- Role: `admin`.
+- Restores inactive employee, linked user, and vectors.
+- Deleted employees return `404`.
+
 ### `POST /api/employees/{emp_id}/anonymize`
-- Giữ `employees.id` và `users.id` để bảo toàn dữ liệu lịch sử/FK
-- Ghi đè thông tin cá nhân, khóa account liên kết, xóa avatar, xóa ảnh recognition log của employee
-- Xóa hẳn toàn bộ `face_vectors` trong DB và point tương ứng trong Qdrant
-- Sau khi anonymize, `employees.status = "deleted"` và không thể reactivate
+- Role: `admin`.
+- Keeps employee/user IDs for FK/history.
+- Overwrites PII, disables linked account, deletes avatar, deletes employee recognition-log images.
+- Hard-deletes all employee face vector DB rows, source images, and Qdrant points.
+- Sets `employees.status = "deleted"`.
+- Cannot be reactivated.
 
 ### `PATCH /api/employees/{emp_id}/avatar`
+- Role: `admin`.
 - `multipart/form-data`
-- Field: `avatar`
+- Field: `avatar`.
 
 ### `GET /api/employees/{emp_id}/vectors`
+- Role: `admin`.
+
 ### `POST /api/employees/{emp_id}/vectors`
+- Role: `admin`.
 - `multipart/form-data`
-- Field: `vector_images`
+- Field: `vector_images`, multiple files.
 
 ### `DELETE /api/employees/{emp_id}/vectors/{vec_id}`
-- Xóa hẳn vector trong DB và point tương ứng trong Qdrant
+- Role: `admin`.
+- Hard-deletes vector DB row, source image, and Qdrant point.
 
 ### `GET /api/employees/{emp_id}/recognition-logs`
-- Query: `date_from`, `date_to`, `limit`
-- Roles: `admin`, `reviewer`
+- Roles: `admin`, `reviewer`.
+- Query: `date_from`, `date_to`, `limit`.
 
-## Users
+## Users / Accounts
 
 ### `GET /api/employees/{emp_id}/account`
-### `POST /api/employees/{emp_id}/account`
+- Role: `admin`.
+- Deleted employees return `404`.
 
-Body tạo account:
+### `POST /api/employees/{emp_id}/account`
+- Role: `admin`.
+- Body:
 ```json
 {
   "username": "reviewer_01",
@@ -322,9 +365,11 @@ Body tạo account:
   "role": "reviewer"
 }
 ```
+- `role`: `admin`, `reviewer`, `employee`.
 
 ### `PATCH /api/users/{user_id}/password`
-Body:
+- Role: `admin`.
+- Body:
 ```json
 {
   "password": "new_password"
@@ -332,7 +377,8 @@ Body:
 ```
 
 ### `PATCH /api/users/{user_id}/status`
-Body:
+- Role: `admin`.
+- Body:
 ```json
 {
   "is_active": false
@@ -342,32 +388,40 @@ Body:
 ## Recognition Logs
 
 ### `GET /api/recognition-logs`
-- Query: `date`, `camera_id`, `employee_id`, `result_label`, `final_label`, `limit`
-- Roles: `admin`, `reviewer`
+- Roles: `admin`, `reviewer`.
+- Query: `date`, `date_from`, `date_to`, `camera_id`, `employee_id`, `result_label`, `final_label`, `limit`.
+- Logs linked to deleted employees are excluded from list/export APIs.
 
 ## Settings
 
 ### `GET /api/settings`
-### `PATCH /api/settings`
-### `POST /api/settings/reset`
-- Role: `admin`
+- Role: `admin`.
 
-Fields hiện có:
-- `sure_threshold`
-- `review_low`
-- `gap_min`
-- `upsert_score_max`
-- `upsert_min_vecs`
-- `dedup_threshold`
-- `image_retention_days`
+### `PATCH /api/settings`
+- Role: `admin`.
+- Body: any subset of:
+```json
+{
+  "sure_threshold": 0.5,
+  "review_low": 0.25,
+  "gap_min": 0.2,
+  "upsert_score_max": 0.6,
+  "upsert_min_vecs": 5,
+  "dedup_threshold": 0.4,
+  "image_retention_days": 7
+}
+```
+
+### `POST /api/settings/reset`
+- Role: `admin`.
 
 ## Cleanup
 
 ### `POST /api/cleanup/run`
-- Role: `admin`
+- Role: `admin`.
 
-## Quyền
+## Roles Summary
 
-- `admin`: dùng toàn bộ APIs
-- `reviewer`: `unknown-queue`, `recognition-logs`, `employees/{id}/recognition-logs`, self-service
-- `employee`: self-service
+- `admin`: all authenticated APIs.
+- `reviewer`: unknown queue, recognition logs, employee recognition history, self-service.
+- `employee`: self-service.
