@@ -94,3 +94,4 @@ async def get_meeting_attendance(
     _current_user=Depends(require_roles("admin")),
 ):
     return await service.get_meeting_attendance(db=db, meeting_id=meeting_id)
+

@@ -133,12 +133,15 @@ Ràng buộc:
 | `status` | String(20) | default `invited` |
 | `check_in_time` | DateTime | nullable |
 | `check_in_log_id` | Integer FK | → `recognition_logs.id`, nullable |
+| `check_out_time` | DateTime | nullable |
+| `check_out_log_id` | Integer FK | → `recognition_logs.id`, nullable |
 | `note` | Text | nullable |
 
 Ràng buộc:
 - UNIQUE(`meeting_id`, `employee_id`)
 - INDEX(`meeting_id`)
 - INDEX(`employee_id`)
+
 
 ### `notifications` - Notification
 | Cột | Kiểu | Ghi chú |
@@ -216,6 +219,7 @@ users 1--N admin_logs
 users 1--N system_settings (updated_by)
 users 1--N meetings (created_by)
 recognition_logs 1--N meeting_participants (check_in_log_id)
+recognition_logs 1--N meeting_participants (check_out_log_id)
 users 1--N notifications
 ```
 

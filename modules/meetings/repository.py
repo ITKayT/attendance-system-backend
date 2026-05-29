@@ -144,7 +144,41 @@ async def get_camera_record(db: AsyncSession, camera_id: int) -> Camera | None:
     return result.scalar_one_or_none()
 
 
+async def update_participant_checkin(
+    db: AsyncSession,
+    participant: MeetingParticipant,
+    check_in_time: datetime,
+    check_in_log_id: int | None = None,
+    note: str | None = None,
+) -> MeetingParticipant:
+    """Cập nhật check-in cho người tham gia cuộc họp."""
+    participant.status = "present"
+    participant.check_in_time = check_in_time
+    participant.check_in_log_id = check_in_log_id
+    if note is not None:
+        participant.note = note
+    await db.flush()
+    return participant
+
+
+async def update_participant_checkout(
+    db: AsyncSession,
+    participant: MeetingParticipant,
+    check_out_time: datetime,
+    check_out_log_id: int | None = None,
+    note: str | None = None,
+) -> MeetingParticipant:
+    """Cập nhật check-out cho người tham gia cuộc họp."""
+    participant.check_out_time = check_out_time
+    participant.check_out_log_id = check_out_log_id
+    if note is not None:
+        participant.note = note
+    await db.flush()
+    return participant
+
+
 def _build_day_range(target_date: date) -> tuple[datetime, datetime]:
     start_dt = datetime.combine(target_date, time.min)
     end_dt = start_dt + timedelta(days=1)
     return start_dt, end_dt
+

@@ -1,18 +1,49 @@
 # API Documentation
 
-Base URL: `http://172.16.75.43:8000/api`
+This file is aligned with the current FastAPI runtime routes exposed by the server.
 
-Media URL: `http://172.16.75.43:8000/media/<path>`
+Base URL:
 
-Auth: use `Authorization: Bearer <token>` for every route except `/health`, `/api/auth/login`, `/api/recognition`, and `/api/recognition/confirm`.
+```text
+http://localhost:8000/api
+```
 
-Deleted employees: `employees.status = "deleted"` is treated as removed. List/detail/export/account/attendance/meeting APIs exclude deleted employees. `POST /api/employees/{emp_id}/anonymize` is the only operation allowed to see an already deleted employee, so repeated calls are idempotent.
+Health endpoint:
+
+```text
+http://localhost:8000/health
+```
+
+Media URL:
+
+```text
+http://localhost:8000/media/<path>
+```
+
+Auth header for protected routes:
+
+```http
+Authorization: Bearer <token>
+```
+
+Public routes:
+- `GET /health`
+- `POST /api/auth/login`
+- `POST /api/recognition`
+- `POST /api/recognition/confirm`
+
+Deleted employees: `employees.status = "deleted"` is treated as removed. List, export, account, attendance, and meeting APIs exclude deleted employees. `POST /api/employees/{emp_id}/anonymize` is the only operation allowed to see an already deleted employee, so repeated calls are idempotent.
 
 ## System
 
 ### `GET /health`
 - Public.
-- Returns server liveness.
+- Returns:
+```json
+{
+  "status": "ok"
+}
+```
 
 ## Auth
 
@@ -38,16 +69,16 @@ Deleted employees: `employees.status = "deleted"` is treated as removed. List/de
 
 ### `POST /api/recognition`
 - Public.
-- `multipart/form-data`
+- Content type: `multipart/form-data`.
 - Fields:
   - `image`: required file.
-  - `camera_id`: optional integer.
+  - `camera_id`: optional integer form field.
 - Response labels:
   - `sure`: includes `recognition_log_id`, `employee`, `score`.
   - `review`: includes `recognition_log_id`, `employee`, `score`, `candidates`.
   - `unknown`: includes `recognition_log_id`.
   - `no_face`: no face detected.
-- Error notes:
+- Common errors:
   - `400`: invalid image rejected by AI service.
   - `502`: AI service unavailable or invalid AI response.
 
@@ -62,9 +93,9 @@ Deleted employees: `employees.status = "deleted"` is treated as removed. List/de
 }
 ```
 - Valid actions by original recognition label:
-  - `sure`: `sure_ok`, `sure_wrong_choose`, `sure_wrong_no_match`
-  - `review`: `review_correct`, `review_choose`, `review_no_match`
-  - `unknown`: `review_no_match`
+  - `sure`: `sure_ok`, `sure_wrong_choose`, `sure_wrong_no_match`.
+  - `review`: `review_correct`, `review_choose`, `review_no_match`.
+  - `unknown`: `review_no_match`.
 - `employee_id` is required for `sure_wrong_choose` and `review_choose`.
 - Common errors:
   - `400`: invalid action, action does not match log label, or missing required `employee_id`.
@@ -72,13 +103,18 @@ Deleted employees: `employees.status = "deleted"` is treated as removed. List/de
 
 ## Me
 
+All routes in this section require any authenticated active user.
+
 ### `GET /api/me/profile`
 - Roles: `admin`, `reviewer`, `employee`.
 
 ### `PATCH /api/me/profile`
 - Roles: `admin`, `reviewer`, `employee`.
-- `multipart/form-data`
-- Optional fields: `full_name`, `email`, `avatar`.
+- Content type: `multipart/form-data`.
+- Optional fields:
+  - `full_name`
+  - `email`
+  - `avatar`
 
 ### `PATCH /api/me/password`
 - Roles: `admin`, `reviewer`, `employee`.
@@ -89,27 +125,83 @@ Deleted employees: `employees.status = "deleted"` is treated as removed. List/de
   "new_password": "new_password"
 }
 ```
+- `new_password` must be at least 6 characters.
 
 ### `GET /api/me/recognition-logs/today`
 - Roles: `admin`, `reviewer`, `employee`.
-- Query: `limit`.
+- Query:
+  - `limit`: default `100`, min `1`, max `500`.
 
 ### `GET /api/me/attendance`
 - Roles: `admin`, `reviewer`, `employee`.
-- Query: `date_from`, `date_to`, `status`.
+- Query:
+  - `date_from`: optional date.
+  - `date_to`: optional date.
+  - `status`: optional, one of `on_time`, `late`, `absent`, `half_day`, `early_leave`.
+
+### `POST /api/me/meetings/{meeting_id}/checkin`
+- Roles: `admin`, `reviewer`, `employee`.
+- Self-service meeting check-in. The `employee_id` is taken from the authenticated user's token/account link.
+- Body is optional:
+```json
+{
+  "note": "Optional note"
+}
+```
+- Response:
+```json
+{
+  "success": true,
+  "message": "Check-in thanh cong"
+}
+```
+- Side effect: if the meeting status is `scheduled`, it is changed to `in_progress` and `actual_start` is set.
+- Common errors:
+  - `400`: account is not linked to an employee, meeting is completed/cancelled, or participant already checked in.
+  - `404`: meeting not found or employee is not in the meeting participant list.
+
+### `POST /api/me/meetings/{meeting_id}/checkout`
+- Roles: `admin`, `reviewer`, `employee`.
+- Self-service meeting check-out. The `employee_id` is taken from the authenticated user's token/account link.
+- Body is optional:
+```json
+{
+  "note": "Optional note"
+}
+```
+- Response:
+```json
+{
+  "success": true,
+  "message": "Check-out thanh cong"
+}
+```
+- Common errors:
+  - `400`: account is not linked to an employee, meeting has not started/cancelled, participant has not checked in, or participant already checked out.
+  - `404`: meeting not found or employee is not in the meeting participant list.
 
 ## Attendance
 
+Attendance records are derived from confirmed recognition logs and persisted in `attendance_records` when attendance APIs are requested.
+
 ### `GET /api/attendance`
 - Role: `admin`.
-- Query: `date_from`, `date_to`, `employee_id`, `status`.
+- Query:
+  - `date_from`: optional date.
+  - `date_to`: optional date.
+  - `employee_id`: optional integer.
+  - `status`: optional, one of `on_time`, `late`, `absent`, `half_day`, `early_leave`.
 
 ### `GET /api/attendance/today`
 - Role: `admin`.
 
 ### `GET /api/attendance/report`
 - Role: `admin`.
-- Query: `date_from`, `date_to`, `employee_id`, `status`.
+- Query:
+  - `date_from`: required date.
+  - `date_to`: required date.
+  - `employee_id`: optional integer.
+  - `status`: optional, one of `on_time`, `late`, `absent`, `half_day`, `early_leave`.
 
 ### `POST /api/attendance/export`
 - Role: `admin`.
@@ -123,18 +215,28 @@ Deleted employees: `employees.status = "deleted"` is treated as removed. List/de
   "format": "csv"
 }
 ```
+- `format`: only `csv` is supported.
 - Response: CSV file.
 
 ## Notifications
 
+All routes in this section require any authenticated active user.
+
 ### `GET /api/me/notifications`
-- Query: `page`, `page_size`, `is_read`.
+- Roles: `admin`, `reviewer`, `employee`.
+- Query:
+  - `page`: default `1`, min `1`.
+  - `page_size`: default `20`, min `1`, max `200`.
+  - `is_read`: optional boolean.
 
 ### `GET /api/me/notifications/unread-count`
+- Roles: `admin`, `reviewer`, `employee`.
 
 ### `PATCH /api/me/notifications/{notification_id}/read`
+- Roles: `admin`, `reviewer`, `employee`.
 
 ### `POST /api/me/notifications/read-all`
+- Roles: `admin`, `reviewer`, `employee`.
 - Body:
 ```json
 {
@@ -149,20 +251,27 @@ Deleted employees: `employees.status = "deleted"` is treated as removed. List/de
 
 ### `GET /api/dashboard/attendance-trend`
 - Role: `admin`.
-- Query: `date_from`, `date_to`.
+- Query:
+  - `date_from`: required date.
+  - `date_to`: required date.
 
 ### `GET /api/dashboard/recognition-activity`
 - Role: `admin`.
-- Query: `date_from`, `date_to`.
+- Query:
+  - `date_from`: required date.
+  - `date_to`: required date.
 
 ### `GET /api/dashboard/late-arrivals`
 - Role: `admin`.
-- Query: `target_date`.
+- Query:
+  - `target_date`: optional date. Defaults to server current date.
 
 ### `GET /api/dashboard/camera-status`
 - Role: `admin`.
 
 ## Export
+
+These routes are CSV export aliases/services. `POST /api/attendance/export` also exports attendance CSV.
 
 ### `POST /api/export/attendance`
 - Role: `admin`.
@@ -176,6 +285,7 @@ Deleted employees: `employees.status = "deleted"` is treated as removed. List/de
   "format": "csv"
 }
 ```
+- `format`: only `csv` is supported.
 - Response: CSV file.
 
 ### `POST /api/export/recognition-logs`
@@ -192,6 +302,7 @@ Deleted employees: `employees.status = "deleted"` is treated as removed. List/de
   "format": "csv"
 }
 ```
+- `format`: only `csv` is supported.
 - Response: CSV file.
 
 ### `POST /api/export/employees`
@@ -203,10 +314,14 @@ Deleted employees: `employees.status = "deleted"` is treated as removed. List/de
   "format": "csv"
 }
 ```
-- `status` is optional. Deleted employees are always excluded.
+- `status` is optional.
+- Deleted employees are always excluded.
+- `format`: only `csv` is supported.
 - Response: CSV file.
 
 ## Meetings
+
+Admin meeting APIs manage meeting metadata and participant lists. User self-service check-in/check-out is under `/api/me/meetings/{meeting_id}/...`.
 
 ### `POST /api/meetings`
 - Role: `admin`.
@@ -224,14 +339,17 @@ Deleted employees: `employees.status = "deleted"` is treated as removed. List/de
 
 ### `GET /api/meetings`
 - Role: `admin`.
-- Query: `date_from`, `date_to`, `status`.
+- Query:
+  - `date_from`: optional date.
+  - `date_to`: optional date.
+  - `status`: optional status.
 
 ### `GET /api/meetings/{meeting_id}`
 - Role: `admin`.
 
 ### `PATCH /api/meetings/{meeting_id}`
 - Role: `admin`.
-- Body: all fields optional.
+- Body: all fields are optional.
 ```json
 {
   "title": "Weekly sync",
@@ -245,9 +363,11 @@ Deleted employees: `employees.status = "deleted"` is treated as removed. List/de
   "status": "in_progress"
 }
 ```
+- Supported statuses: `scheduled`, `in_progress`, `completed`, `cancelled`.
 
 ### `DELETE /api/meetings/{meeting_id}`
 - Role: `admin`.
+- Cancels the meeting by setting status to `cancelled`.
 
 ### `POST /api/meetings/{meeting_id}/participants`
 - Role: `admin`.
@@ -258,12 +378,14 @@ Deleted employees: `employees.status = "deleted"` is treated as removed. List/de
 }
 ```
 - Deleted employees are rejected.
+- Existing participants are skipped.
 
 ### `DELETE /api/meetings/{meeting_id}/participants/{emp_id}`
 - Role: `admin`.
 
 ### `GET /api/meetings/{meeting_id}/attendance`
 - Role: `admin`.
+- Returns total participant counts and participant check-in/check-out details.
 
 ## Unknown Queue
 
@@ -282,11 +404,11 @@ Deleted employees: `employees.status = "deleted"` is treated as removed. List/de
 
 ### `POST /api/unknown-queue/{queue_id}/create`
 - Roles: `admin`, `reviewer`.
-- `multipart/form-data`
+- Content type: `multipart/form-data`.
 - Fields:
   - `full_name`: required.
   - `employee_code`: required.
-  - `avatar`: optional.
+  - `avatar`: optional file.
   - `vector_images`: optional multiple files.
 
 ### `POST /api/unknown-queue/{queue_id}/reject`
@@ -296,17 +418,17 @@ Deleted employees: `employees.status = "deleted"` is treated as removed. List/de
 
 ### `GET /api/employees`
 - Role: `admin`.
-- Query: `status`.
-- Supported visible statuses: `active`, `inactive`.
+- Query:
+  - `status`: optional. Supported visible statuses: `active`, `inactive`.
 - Deleted employees are always excluded, including when `status=deleted`.
 
 ### `POST /api/employees`
 - Role: `admin`.
-- `multipart/form-data`
+- Content type: `multipart/form-data`.
 - Fields:
   - `full_name`: required.
   - `employee_code`: required.
-  - `avatar`: required.
+  - `avatar`: required file.
   - `vector_images`: optional multiple files.
 
 ### `DELETE /api/employees/{emp_id}`
@@ -329,16 +451,18 @@ Deleted employees: `employees.status = "deleted"` is treated as removed. List/de
 
 ### `PATCH /api/employees/{emp_id}/avatar`
 - Role: `admin`.
-- `multipart/form-data`
-- Field: `avatar`.
+- Content type: `multipart/form-data`.
+- Field:
+  - `avatar`: required file.
 
 ### `GET /api/employees/{emp_id}/vectors`
 - Role: `admin`.
 
 ### `POST /api/employees/{emp_id}/vectors`
 - Role: `admin`.
-- `multipart/form-data`
-- Field: `vector_images`, multiple files.
+- Content type: `multipart/form-data`.
+- Field:
+  - `vector_images`: optional multiple files.
 
 ### `DELETE /api/employees/{emp_id}/vectors/{vec_id}`
 - Role: `admin`.
@@ -346,7 +470,10 @@ Deleted employees: `employees.status = "deleted"` is treated as removed. List/de
 
 ### `GET /api/employees/{emp_id}/recognition-logs`
 - Roles: `admin`, `reviewer`.
-- Query: `date_from`, `date_to`, `limit`.
+- Query:
+  - `date_from`: optional date.
+  - `date_to`: optional date.
+  - `limit`: default `100`, min `1`, max `500`.
 
 ## Users / Accounts
 
@@ -365,6 +492,7 @@ Deleted employees: `employees.status = "deleted"` is treated as removed. List/de
   "role": "reviewer"
 }
 ```
+- `password` must be at least 6 characters.
 - `role`: `admin`, `reviewer`, `employee`.
 
 ### `PATCH /api/users/{user_id}/password`
@@ -375,6 +503,7 @@ Deleted employees: `employees.status = "deleted"` is treated as removed. List/de
   "password": "new_password"
 }
 ```
+- `password` must be at least 6 characters.
 
 ### `PATCH /api/users/{user_id}/status`
 - Role: `admin`.
@@ -389,7 +518,14 @@ Deleted employees: `employees.status = "deleted"` is treated as removed. List/de
 
 ### `GET /api/recognition-logs`
 - Roles: `admin`, `reviewer`.
-- Query: `date`, `date_from`, `date_to`, `camera_id`, `employee_id`, `result_label`, `final_label`, `limit`.
+- Query:
+  - `date`: optional date. Filters logs for one day.
+  - `camera_id`: optional integer.
+  - `employee_id`: optional integer.
+  - `result_label`: optional, e.g. `sure`, `review`, `unknown`.
+  - `final_label`: optional, e.g. `confirmed`, `rejected`.
+  - `limit`: default `100`, min `1`, max `500`.
+- This endpoint does not currently accept `date_from` or `date_to`; use `GET /api/employees/{emp_id}/recognition-logs` for employee history by date range.
 - Logs linked to deleted employees are excluded from list/export APIs.
 
 ## Settings
@@ -411,17 +547,84 @@ Deleted employees: `employees.status = "deleted"` is treated as removed. List/de
   "image_retention_days": 7
 }
 ```
+- Numeric threshold fields are validated by Pydantic.
 
 ### `POST /api/settings/reset`
 - Role: `admin`.
+- Resets runtime settings to default values.
 
 ## Cleanup
 
 ### `POST /api/cleanup/run`
 - Role: `admin`.
+- Runs image cleanup manually.
 
 ## Roles Summary
 
 - `admin`: all authenticated APIs.
-- `reviewer`: unknown queue, recognition logs, employee recognition history, self-service.
-- `employee`: self-service.
+- `reviewer`: unknown queue, recognition logs, employee recognition history, and self-service APIs.
+- `employee`: self-service APIs.
+- Self-service for all roles: profile, password, recognition logs today, attendance history, notifications, and meeting check-in/check-out.
+
+## Current Route Index
+
+```text
+GET    /health
+POST   /api/auth/login
+POST   /api/recognition
+POST   /api/recognition/confirm
+GET    /api/me/profile
+PATCH  /api/me/profile
+PATCH  /api/me/password
+GET    /api/me/recognition-logs/today
+GET    /api/me/attendance
+POST   /api/me/meetings/{meeting_id}/checkin
+POST   /api/me/meetings/{meeting_id}/checkout
+GET    /api/me/notifications
+GET    /api/me/notifications/unread-count
+PATCH  /api/me/notifications/{notification_id}/read
+POST   /api/me/notifications/read-all
+GET    /api/attendance
+GET    /api/attendance/today
+GET    /api/attendance/report
+POST   /api/attendance/export
+GET    /api/dashboard/stats
+GET    /api/dashboard/attendance-trend
+GET    /api/dashboard/recognition-activity
+GET    /api/dashboard/late-arrivals
+GET    /api/dashboard/camera-status
+POST   /api/export/attendance
+POST   /api/export/recognition-logs
+POST   /api/export/employees
+POST   /api/meetings
+GET    /api/meetings
+GET    /api/meetings/{meeting_id}
+PATCH  /api/meetings/{meeting_id}
+DELETE /api/meetings/{meeting_id}
+POST   /api/meetings/{meeting_id}/participants
+DELETE /api/meetings/{meeting_id}/participants/{emp_id}
+GET    /api/meetings/{meeting_id}/attendance
+GET    /api/unknown-queue
+POST   /api/unknown-queue/{queue_id}/assign
+POST   /api/unknown-queue/{queue_id}/create
+POST   /api/unknown-queue/{queue_id}/reject
+GET    /api/employees
+POST   /api/employees
+DELETE /api/employees/{emp_id}
+POST   /api/employees/{emp_id}/reactivate
+POST   /api/employees/{emp_id}/anonymize
+PATCH  /api/employees/{emp_id}/avatar
+GET    /api/employees/{emp_id}/vectors
+POST   /api/employees/{emp_id}/vectors
+DELETE /api/employees/{emp_id}/vectors/{vec_id}
+GET    /api/employees/{emp_id}/recognition-logs
+GET    /api/employees/{emp_id}/account
+POST   /api/employees/{emp_id}/account
+PATCH  /api/users/{user_id}/password
+PATCH  /api/users/{user_id}/status
+GET    /api/recognition-logs
+GET    /api/settings
+PATCH  /api/settings
+POST   /api/settings/reset
+POST   /api/cleanup/run
+```
