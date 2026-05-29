@@ -51,6 +51,18 @@ class MeetingListItemResponse(BaseModel):
     updated_at: datetime
 
 
+class MeetingCheckinRequest(BaseModel):
+    """Schema yeu cau check-in cuoc hop (self-service)."""
+
+    note: str | None = None
+
+
+class MeetingCheckoutRequest(BaseModel):
+    """Schema yeu cau check-out cuoc hop (self-service)."""
+
+    note: str | None = None
+
+
 class MeetingParticipantResponse(BaseModel):
     """Schema hien thi mot nguoi tham gia cuoc hop."""
 
@@ -60,6 +72,8 @@ class MeetingParticipantResponse(BaseModel):
     status: str
     check_in_time: datetime | None = None
     check_in_log_id: int | None = None
+    check_out_time: datetime | None = None
+    check_out_log_id: int | None = None
     note: str | None = None
 
 

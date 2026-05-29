@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,6 +16,7 @@ from modules.meetings.schemas import (
 )
 
 ALLOWED_STATUSES = {"scheduled", "in_progress", "completed", "cancelled"}
+CHECKIN_ALLOWED_STATUSES = {"scheduled", "in_progress"}
 
 
 async def list_meetings(
@@ -187,6 +190,91 @@ async def get_meeting_attendance(
     )
 
 
+async def checkin_participant(
+    db: AsyncSession,
+    meeting_id: int,
+    employee_id: int,
+    note: str | None = None,
+) -> MeetingActionResponse:
+    """Điểm danh check-in cho nhân viên tham gia cuộc họp."""
+    meeting = await _get_meeting_or_404(db=db, meeting_id=meeting_id)
+    _ensure_meeting_allows_checkin(meeting)
+
+    participant = await repository.get_meeting_participant(
+        db=db, meeting_id=meeting_id, employee_id=employee_id,
+    )
+    if not participant:
+        raise HTTPException(
+            status_code=404,
+            detail="Nhan vien khong nam trong danh sach tham gia cuoc hop nay",
+        )
+    if participant.check_in_time is not None:
+        raise HTTPException(
+            status_code=400,
+            detail="Nhan vien da check-in truoc do",
+        )
+
+    now = datetime.now(tz=timezone.utc)
+    await repository.update_participant_checkin(
+        db=db,
+        participant=participant,
+        check_in_time=now,
+        note=note,
+    )
+
+    # Tự chuyển meeting sang in_progress khi có check-in đầu tiên
+    if meeting.status == "scheduled":
+        meeting.status = "in_progress"
+        meeting.actual_start = now
+
+    await db.commit()
+    return MeetingActionResponse(success=True, message="Check-in thanh cong")
+
+
+async def checkout_participant(
+    db: AsyncSession,
+    meeting_id: int,
+    employee_id: int,
+    note: str | None = None,
+) -> MeetingActionResponse:
+    """Ghi nhận check-out cho nhân viên tham gia cuộc họp."""
+    meeting = await _get_meeting_or_404(db=db, meeting_id=meeting_id)
+    if meeting.status not in {"in_progress", "completed"}:
+        raise HTTPException(
+            status_code=400,
+            detail="Cuoc hop chua bat dau hoac da bi huy, khong the check-out",
+        )
+
+    participant = await repository.get_meeting_participant(
+        db=db, meeting_id=meeting_id, employee_id=employee_id,
+    )
+    if not participant:
+        raise HTTPException(
+            status_code=404,
+            detail="Nhan vien khong nam trong danh sach tham gia cuoc hop nay",
+        )
+    if participant.check_in_time is None:
+        raise HTTPException(
+            status_code=400,
+            detail="Nhan vien chua check-in, khong the check-out",
+        )
+    if participant.check_out_time is not None:
+        raise HTTPException(
+            status_code=400,
+            detail="Nhan vien da check-out truoc do",
+        )
+
+    now = datetime.now(tz=timezone.utc)
+    await repository.update_participant_checkout(
+        db=db,
+        participant=participant,
+        check_out_time=now,
+        note=note,
+    )
+    await db.commit()
+    return MeetingActionResponse(success=True, message="Check-out thanh cong")
+
+
 def _build_meeting_detail_response(
     meeting: Meeting,
     participants: list[MeetingParticipantResponse],
@@ -222,6 +310,8 @@ async def _list_participants(
             status=participant.status,
             check_in_time=participant.check_in_time,
             check_in_log_id=participant.check_in_log_id,
+            check_out_time=participant.check_out_time,
+            check_out_log_id=participant.check_out_log_id,
             note=participant.note,
         )
         for participant, employee_name in rows
@@ -241,6 +331,15 @@ def _ensure_status(status: str) -> None:
         raise HTTPException(status_code=400, detail=f"Trang thai khong hop le. Chi ho tro: {allowed}")
 
 
+def _ensure_meeting_allows_checkin(meeting: Meeting) -> None:
+    """Kiểm tra cuộc họp có cho phép check-in hay không."""
+    if meeting.status not in CHECKIN_ALLOWED_STATUSES:
+        raise HTTPException(
+            status_code=400,
+            detail="Cuoc hop da ket thuc hoac da bi huy, khong the check-in",
+        )
+
+
 async def _ensure_camera_exists(db: AsyncSession, camera_id: int) -> None:
     camera = await repository.get_camera_record(db=db, camera_id=camera_id)
     if not camera:
@@ -250,5 +349,3 @@ async def _ensure_camera_exists(db: AsyncSession, camera_id: int) -> None:
 def _validate_schedule(start_at, end_at) -> None:
     if end_at and start_at and end_at < start_at:
         raise HTTPException(status_code=400, detail="Thoi gian ket thuc phai sau thoi gian bat dau")
-
-
