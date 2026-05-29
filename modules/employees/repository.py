@@ -20,6 +20,7 @@ async def list_employee_records(
         .group_by(Employee.id)
         .order_by(Employee.created_at.desc())
     )
+    query = query.where(Employee.status != "deleted")
     if status:
         query = query.where(Employee.status == status)
 
@@ -27,8 +28,14 @@ async def list_employee_records(
     return list(result.all())
 
 
-async def get_employee_record(db: AsyncSession, emp_id: int) -> Employee | None:
+async def get_employee_record(
+    db: AsyncSession,
+    emp_id: int,
+    include_deleted: bool = False,
+) -> Employee | None:
     query = select(Employee).where(Employee.id == emp_id)
+    if not include_deleted:
+        query = query.where(Employee.status != "deleted")
     result = await db.execute(query)
     return result.scalar_one_or_none()
 

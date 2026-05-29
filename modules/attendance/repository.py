@@ -22,6 +22,7 @@ async def list_attendance_records(
     query = (
         select(AttendanceRecord, Employee.full_name)
         .join(Employee, Employee.id == AttendanceRecord.employee_id)
+        .where(Employee.status != "deleted")
         .order_by(AttendanceRecord.date.desc(), AttendanceRecord.id.desc())
     )
 
@@ -93,7 +94,7 @@ async def list_active_employees(db: AsyncSession) -> list[Employee]:
 
 async def get_employee_by_id(db: AsyncSession, employee_id: int) -> Employee | None:
     """Lấy thông tin nhân viên theo id."""
-    query = select(Employee).where(Employee.id == employee_id)
+    query = select(Employee).where(Employee.id == employee_id, Employee.status != "deleted")
     result = await db.execute(query)
     return result.scalar_one_or_none()
 

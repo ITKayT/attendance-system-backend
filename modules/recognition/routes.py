@@ -3,6 +3,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from infrastructure.ai_client import AIClientError
 from infrastructure.database.session import get_db
 from modules.recognition import service
 from modules.recognition.schemas import ConfirmRequest, ConfirmResponse, RecognizeResponse
@@ -17,19 +18,23 @@ async def recognize_face(
     camera_id: Optional[int] = Form(None),
     db: AsyncSession = Depends(get_db),
 ):
-    import traceback
-
     try:
         image_bytes = await image.read()
 
         if camera_id == "":
             camera_id = None
 
-        return await service.recognize_face(db=db, image_bytes=image_bytes, camera_id=camera_id)
-    except Exception:
-        error_trace = traceback.format_exc()
-        print("ERROR IN RECOGNIZE:", error_trace)
-        raise HTTPException(status_code=500, detail=str(error_trace))
+        return await service.recognize_face(
+            db=db,
+            image_bytes=image_bytes,
+            camera_id=camera_id,
+            filename=image.filename or "image.jpg",
+            content_type=image.content_type or "image/jpeg",
+        )
+    except AIClientError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+    except HTTPException:
+        raise
 
 
 @confirm_router.post("/recognition/confirm", response_model=ConfirmResponse)

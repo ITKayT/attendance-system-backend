@@ -2,7 +2,7 @@ from fastapi import HTTPException, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.config import settings
-from infrastructure.ai_client import extract_face_data
+from infrastructure.ai_client import AIClientError, extract_face_data
 from infrastructure.vector_db.qdrant_client import search_vectors, upsert_vector
 from modules.employees import repository
 from storage.image_store import (
@@ -52,7 +52,11 @@ async def create_face_vector_from_avatar(
     avatar_name: str | None,
 ) -> None:
     """Sinh vector dau tien tu avatar va luu rieng anh nguon vector de khong dung avatar."""
-    face_data = extract_face_data(avatar_bytes, filename=avatar_name or "avatar.jpg")
+    try:
+        face_data = await extract_face_data(avatar_bytes, filename=avatar_name or "avatar.jpg")
+    except AIClientError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
     if face_data is None:
         raise HTTPException(status_code=400, detail="Anh avatar khong nhan dien duoc khuon mat")
 
@@ -81,7 +85,15 @@ async def create_face_vector_from_upload(
     if not image_bytes:
         raise HTTPException(status_code=400, detail="Co anh upload rong, vui long chon lai")
 
-    face_data = extract_face_data(image_bytes, filename=upload_file.filename or "upload.jpg")
+    try:
+        face_data = await extract_face_data(
+            image_bytes,
+            filename=upload_file.filename or "upload.jpg",
+            content_type=upload_file.content_type or "image/jpeg",
+        )
+    except AIClientError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
     if face_data is None:
         raise HTTPException(
             status_code=400,

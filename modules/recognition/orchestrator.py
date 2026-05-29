@@ -12,8 +12,14 @@ async def process_recognition(
     db: AsyncSession,
     image_bytes: bytes,
     camera_id: int | str | None,
+    filename: str = "image.jpg",
+    content_type: str = "image/jpeg",
 ) -> dict[str, Any]:
-    face_data = extract_face_data(image_bytes)
+    face_data = await extract_face_data(
+        image_bytes=image_bytes,
+        filename=filename,
+        content_type=content_type,
+    )
     if face_data is None:
         return {"label": "no_face"}
 

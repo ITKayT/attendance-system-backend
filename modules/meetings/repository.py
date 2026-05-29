@@ -130,7 +130,10 @@ async def list_existing_employee_ids(
 ) -> set[int]:
     if not employee_ids:
         return set()
-    query = select(Employee.id).where(Employee.id.in_(employee_ids))
+    query = select(Employee.id).where(
+        Employee.id.in_(employee_ids),
+        Employee.status != "deleted",
+    )
     result = await db.execute(query)
     return {row[0] for row in result.all()}
 

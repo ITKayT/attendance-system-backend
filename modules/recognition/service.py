@@ -30,8 +30,16 @@ async def recognize_face(
     db: AsyncSession,
     image_bytes: bytes,
     camera_id: int | str | None,
+    filename: str = "image.jpg",
+    content_type: str = "image/jpeg",
 ) -> RecognizeResponse:
-    result = await process_recognition(db, image_bytes, camera_id)
+    result = await process_recognition(
+        db=db,
+        image_bytes=image_bytes,
+        camera_id=camera_id,
+        filename=filename,
+        content_type=content_type,
+    )
 
     if result["label"] == "no_face":
         return RecognizeResponse(label="no_face")
@@ -42,7 +50,10 @@ async def recognize_face(
     employee_info = None
 
     if emp_id:
-        query = select(Employee).where(Employee.id == int(emp_id))
+        query = select(Employee).where(
+            Employee.id == int(emp_id),
+            Employee.status != "deleted",
+        )
         emp_result = await db.execute(query)
         emp_db = emp_result.scalar_one_or_none()
         if emp_db:
@@ -79,7 +90,7 @@ async def confirm_recognition(
         raise HTTPException(status_code=400, detail="Action khong phu hop voi recognition label")
 
     if log_entry.resolved_at is not None:
-        return ConfirmResponse(success=True, message="recognition_log da duoc xu ly")
+        return ConfirmResponse(success=True, message="log da duoc xu ly")
 
     temp_entry = temp_vectors.get(req.recognition_log_id)
     vector = temp_entry["vector"] if temp_entry else None

@@ -1,6 +1,6 @@
 from datetime import date, datetime, time, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from infrastructure.database.models import Employee, RecognitionLog
@@ -20,6 +20,7 @@ async def list_recognition_logs(
     query = (
         select(RecognitionLog, Employee.full_name)
         .outerjoin(Employee, Employee.id == RecognitionLog.employee_id)
+        .where(or_(RecognitionLog.employee_id.is_(None), Employee.status != "deleted"))
         .order_by(RecognitionLog.captured_at.desc(), RecognitionLog.id.desc())
         .limit(limit)
     )

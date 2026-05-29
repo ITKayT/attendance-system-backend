@@ -1,9 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.security import create_access_token, verify_password
-from infrastructure.database.models import User
+from infrastructure.database.models import Employee, User
 from infrastructure.database.session import get_db
 from modules.auth.schemas import LoginRequest, Token
 
@@ -12,7 +12,14 @@ router = APIRouter()
 
 @router.post("/login", response_model=Token)
 async def login(login_data: LoginRequest, db: AsyncSession = Depends(get_db)):
-    query = select(User).where(User.username == login_data.username)
+    query = (
+        select(User)
+        .outerjoin(Employee, Employee.id == User.employee_id)
+        .where(
+            User.username == login_data.username,
+            or_(User.employee_id.is_(None), Employee.status != "deleted"),
+        )
+    )
     result = await db.execute(query)
     user = result.scalar_one_or_none()
 

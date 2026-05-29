@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""End-to-end test for backend /recognition endpoint.
+r"""End-to-end test for backend /recognition endpoint.
 
 Examples (PowerShell):
     python .\scripts\test_recognition_api.py --image .\tests\assets\face.jpg
@@ -25,18 +25,19 @@ def build_multipart(fields: Dict[str, str], files: Dict[str, Tuple[str, bytes, s
 
     for name, value in fields.items():
         lines.append(b"--" + boundary.encode("ascii"))
-        lines.append(
-            ("Content-Disposition: form-data; name=\"%s\"\r\n\r\n%s" % (name, value)).encode("utf-8")
-        )
+        lines.append(("Content-Disposition: form-data; name=\"%s\"" % name).encode("utf-8"))
+        lines.append(b"")
+        lines.append(str(value).encode("utf-8"))
 
     for name, (filename, content, content_type) in files.items():
         lines.append(b"--" + boundary.encode("ascii"))
         lines.append(
-            ("Content-Disposition: form-data; name=\"%s\"; filename=\"%s\"\r\n" % (name, filename)).encode(
+            ("Content-Disposition: form-data; name=\"%s\"; filename=\"%s\"" % (name, filename)).encode(
                 "utf-8"
             )
         )
-        lines.append(("Content-Type: %s\r\n\r\n" % content_type).encode("utf-8"))
+        lines.append(("Content-Type: %s" % content_type).encode("utf-8"))
+        lines.append(b"")
         lines.append(content)
 
     lines.append(b"--" + boundary.encode("ascii") + b"--\r\n")

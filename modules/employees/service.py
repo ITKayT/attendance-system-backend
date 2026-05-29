@@ -230,7 +230,7 @@ async def reactivate_employee(db: AsyncSession, emp_id: int) -> AdminActionRespo
 
 async def anonymize_employee(db: AsyncSession, emp_id: int) -> AdminActionResponse:
     """Anonymize nhan vien, giu ID/FK lich su va xoa du lieu sinh trac."""
-    employee = await repository.get_employee_record(db, emp_id)
+    employee = await repository.get_employee_record(db, emp_id, include_deleted=True)
     if not employee:
         raise HTTPException(status_code=404, detail="Khong tim thay nhan vien")
     if employee.status == "deleted":

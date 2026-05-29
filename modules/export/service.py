@@ -5,7 +5,7 @@ import io
 from datetime import date, datetime, time, timedelta
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from infrastructure.database.models import AttendanceRecord, Employee, RecognitionLog
@@ -19,6 +19,7 @@ async def export_attendance(db: AsyncSession, payload: AttendanceExportRequest) 
     query = (
         select(AttendanceRecord, Employee.full_name)
         .join(Employee, Employee.id == AttendanceRecord.employee_id)
+        .where(Employee.status != "deleted")
         .order_by(AttendanceRecord.date.desc(), AttendanceRecord.id.desc())
     )
 
@@ -75,6 +76,7 @@ async def export_recognition_logs(db: AsyncSession, payload: RecognitionLogsExpo
     query = (
         select(RecognitionLog, Employee.full_name)
         .outerjoin(Employee, Employee.id == RecognitionLog.employee_id)
+        .where(or_(RecognitionLog.employee_id.is_(None), Employee.status != "deleted"))
         .order_by(RecognitionLog.captured_at.desc(), RecognitionLog.id.desc())
     )
 
@@ -132,7 +134,7 @@ async def export_employees(db: AsyncSession, payload: EmployeesExportRequest) ->
     """Xuất danh sách nhân viên ra CSV."""
     _ensure_csv(payload.format)
 
-    query = select(Employee).order_by(Employee.id.asc())
+    query = select(Employee).where(Employee.status != "deleted").order_by(Employee.id.asc())
     if payload.status:
         query = query.where(Employee.status == payload.status)
     result = await db.execute(query)
