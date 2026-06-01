@@ -177,6 +177,19 @@ async def update_participant_checkout(
     return participant
 
 
+async def list_active_meetings_by_camera(
+    db: AsyncSession,
+    camera_id: int,
+) -> list[Meeting]:
+    """Lấy danh sách cuộc họp đang hoạt động (scheduled/in_progress) theo camera."""
+    query = select(Meeting).where(
+        Meeting.camera_id == camera_id,
+        Meeting.status.in_(["scheduled", "in_progress"]),
+    )
+    result = await db.execute(query)
+    return list(result.scalars().all())
+
+
 def _build_day_range(target_date: date) -> tuple[datetime, datetime]:
     start_dt = datetime.combine(target_date, time.min)
     end_dt = start_dt + timedelta(days=1)

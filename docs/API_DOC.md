@@ -74,7 +74,9 @@ Deleted employees: `employees.status = "deleted"` is treated as removed. List, e
   - `image`: required file.
   - `camera_id`: optional integer form field.
 - Response labels:
-  - `sure`: includes `recognition_log_id`, `employee`, `score`.
+  - `sure`: includes `recognition_log_id`, `employee`, `score`. Auto-confirmed: `final_label` is set to `confirmed` immediately. Also includes:
+    - `auto_attendance`: `true` if daily attendance record was created/updated.
+    - `auto_meeting_checkins`: list of `meeting_id` auto-checked-in (if camera is linked to active meetings and employee is a participant).
   - `review`: includes `recognition_log_id`, `employee`, `score`, `candidates`.
   - `unknown`: includes `recognition_log_id`.
   - `no_face`: no face detected.
@@ -93,7 +95,7 @@ Deleted employees: `employees.status = "deleted"` is treated as removed. List, e
 }
 ```
 - Valid actions by original recognition label:
-  - `sure`: `sure_ok`, `sure_wrong_choose`, `sure_wrong_no_match`.
+  - `sure`: `sure_ok`, `sure_wrong_choose`, `sure_wrong_no_match`. **Note:** `sure` results are now auto-confirmed, so confirm will return `{"success": true, "message": "log da duoc xu ly"}`.
   - `review`: `review_correct`, `review_choose`, `review_no_match`.
   - `unknown`: `review_no_match`.
 - `employee_id` is required for `sure_wrong_choose` and `review_choose`.
@@ -182,7 +184,7 @@ All routes in this section require any authenticated active user.
 
 ## Attendance
 
-Attendance records are derived from confirmed recognition logs and persisted in `attendance_records` when attendance APIs are requested.
+Attendance records are created/updated in real-time when a `sure` recognition occurs (auto-attendance). They are also derived from confirmed recognition logs and re-synced when attendance query APIs are requested.
 
 ### `GET /api/attendance`
 - Role: `admin`.

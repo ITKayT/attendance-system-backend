@@ -128,6 +128,52 @@ async def export_attendance(
     return payload.format.lower(), records
 
 
+async def record_auto_attendance(
+    db: AsyncSession,
+    employee_id: int,
+    recognition_log_id: int,
+    captured_at: datetime,
+) -> bool:
+    """Ghi nhận điểm danh tự động ngay sau khi AI nhận diện thành công (sure).
+
+    - Lần đầu trong ngày → tạo record với check_in
+    - Các lần sau → cập nhật check_out (luôn lấy thời gian mới nhất)
+    """
+    local_dt = captured_at.astimezone(LOCAL_TZ) if captured_at.tzinfo else captured_at
+    today = local_dt.date()
+
+    schedule = await repository.get_default_schedule(db)
+    existing = await repository.get_attendance_record(db, employee_id, today)
+
+    if existing:
+        if existing.check_in_time is None:
+            # Record tồn tại nhưng chưa có check_in (tạo sẵn absent)
+            existing.check_in_time = captured_at
+            existing.check_in_log_id = recognition_log_id
+        else:
+            # Đã có check_in → cập nhật check_out
+            existing.check_out_time = captured_at
+            existing.check_out_log_id = recognition_log_id
+        existing.work_hours = _compute_work_hours(existing.check_in_time, existing.check_out_time)
+        existing.status = _derive_status(today, schedule, existing.check_in_time, existing.check_out_time)
+    else:
+        # Chưa có record → tạo mới với check_in
+        status = _derive_status(today, schedule, captured_at, None)
+        await repository.create_attendance_record(
+            db=db,
+            employee_id=employee_id,
+            target_date=today,
+            check_in_time=captured_at,
+            check_out_time=None,
+            check_in_log_id=recognition_log_id,
+            check_out_log_id=None,
+            status=status,
+            work_hours=None,
+        )
+
+    return True
+
+
 # ---------------------------------------------------------------------------
 # Internal helpers
 # ---------------------------------------------------------------------------

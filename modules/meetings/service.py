@@ -275,6 +275,44 @@ async def checkout_participant(
     return MeetingActionResponse(success=True, message="Check-out thanh cong")
 
 
+async def auto_checkin_by_camera(
+    db: AsyncSession,
+    camera_id: int,
+    employee_id: int,
+    recognition_log_id: int,
+) -> list[int]:
+    """Tự động check-in nhân viên vào các cuộc họp đang hoạt động theo camera.
+
+    Trả về danh sách meeting_id đã được check-in thành công.
+    """
+    meetings = await repository.list_active_meetings_by_camera(db=db, camera_id=camera_id)
+    checked_in_meeting_ids: list[int] = []
+
+    for meeting in meetings:
+        participant = await repository.get_meeting_participant(
+            db=db, meeting_id=meeting.id, employee_id=employee_id,
+        )
+        if not participant or participant.check_in_time is not None:
+            continue
+
+        now = datetime.now(tz=timezone.utc)
+        await repository.update_participant_checkin(
+            db=db,
+            participant=participant,
+            check_in_time=now,
+            check_in_log_id=recognition_log_id,
+        )
+
+        # Tự chuyển meeting sang in_progress khi có check-in đầu tiên
+        if meeting.status == "scheduled":
+            meeting.status = "in_progress"
+            meeting.actual_start = now
+
+        checked_in_meeting_ids.append(meeting.id)
+
+    return checked_in_meeting_ids
+
+
 def _build_meeting_detail_response(
     meeting: Meeting,
     participants: list[MeetingParticipantResponse],

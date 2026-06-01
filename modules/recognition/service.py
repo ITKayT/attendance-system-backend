@@ -1,3 +1,6 @@
+import logging
+from datetime import datetime, timezone
+
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi import HTTPException
@@ -5,10 +8,14 @@ from fastapi import HTTPException
 from infrastructure.database.models import Employee, FaceVector, RecognitionLog, UnknownQueue
 from infrastructure.settings.runtime_settings import get_runtime_settings
 from infrastructure.vector_db.qdrant_client import upsert_vector
+from modules.attendance import service as attendance_service
+from modules.meetings import service as meetings_service
 from modules.recognition.orchestrator import process_recognition
 from modules.recognition.runtime_store import temp_vectors
 from modules.recognition.schemas import ConfirmRequest, ConfirmResponse, RecognizeResponse
 from storage.image_store import copy_to_unknown_queue, copy_to_vector_source
+
+logger = logging.getLogger(__name__)
 
 VALID_CONFIRM_ACTIONS = {
     "sure_ok",
@@ -48,6 +55,8 @@ async def recognize_face(
 
     emp_id = result.get("employee_id")
     employee_info = None
+    auto_attendance = None
+    auto_meeting_checkins = None
 
     if emp_id:
         query = select(Employee).where(
@@ -62,12 +71,68 @@ async def recognize_face(
                 "full_name": emp_db.full_name,
             }
 
+    # --- Auto-actions cho kết quả "sure" (auto-confirmed) ---
+    if result["label"] == "sure" and emp_id:
+        log_id = result.get("recognition_log_id")
+        now = datetime.now(tz=timezone.utc)
+
+        # 1. Auto-upsert vector để cải thiện nhận diện
+        temp_entry = temp_vectors.get(log_id)
+        if temp_entry:
+            try:
+                await _handle_selective_upsert(
+                    db=db,
+                    emp_id=emp_id,
+                    vector=temp_entry["vector"],
+                    source="auto_sure",
+                    score=result.get("score"),
+                    source_image_path=result.get("face_image_path"),
+                    quality_score=temp_entry["face_quality"],
+                )
+            except Exception:
+                logger.warning("Auto-upsert vector that bai cho employee %s", emp_id, exc_info=True)
+            finally:
+                del temp_vectors[log_id]
+
+        # 2. Auto ghi nhận điểm danh hàng ngày
+        try:
+            auto_attendance = await attendance_service.record_auto_attendance(
+                db=db,
+                employee_id=emp_id,
+                recognition_log_id=log_id,
+                captured_at=now,
+            )
+        except Exception:
+            logger.warning("Auto attendance that bai cho employee %s", emp_id, exc_info=True)
+
+        # 3. Auto check-in meeting (nếu camera gắn với cuộc họp)
+        if camera_id is not None:
+            cam_id = int(camera_id) if isinstance(camera_id, str) else camera_id
+            try:
+                auto_meeting_checkins = await meetings_service.auto_checkin_by_camera(
+                    db=db,
+                    camera_id=cam_id,
+                    employee_id=emp_id,
+                    recognition_log_id=log_id,
+                )
+                if not auto_meeting_checkins:
+                    auto_meeting_checkins = None
+            except Exception:
+                logger.warning(
+                    "Auto meeting check-in that bai cho employee %s, camera %s",
+                    emp_id, camera_id, exc_info=True,
+                )
+
+        await db.commit()
+
     return RecognizeResponse(
         label=result["label"],
         recognition_log_id=result.get("recognition_log_id"),
         employee=employee_info,
         score=result.get("score"),
         candidates=result.get("candidates"),
+        auto_attendance=auto_attendance,
+        auto_meeting_checkins=auto_meeting_checkins,
     )
 
 

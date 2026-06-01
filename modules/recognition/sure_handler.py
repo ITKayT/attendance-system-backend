@@ -1,5 +1,6 @@
 from typing import Any
 
+from sqlalchemy import func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from infrastructure.database.models import RecognitionLog
@@ -29,6 +30,8 @@ async def handle(
         result_label="sure",
         top_score=top_score,
         employee_id=emp_id,
+        final_label="confirmed",
+        resolved_at=func.now(),
     )
     db.add(log_entry)
     await db.flush()
@@ -43,4 +46,5 @@ async def handle(
         "employee_id": emp_id,
         "score": top_score,
         "recognition_log_id": log_entry.id,
+        "face_image_path": image_path,
     }

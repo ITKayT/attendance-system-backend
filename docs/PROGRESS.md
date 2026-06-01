@@ -10,6 +10,14 @@
   - Thêm cột `check_out_time`, `check_out_log_id` vào `meeting_participants`.
   - Migration: `20260529_a1b2c3d4e5f6_add_checkout_to_meeting_participants.py`.
   - Endpoint nằm trong `modules/me/routes.py`, gọi business logic từ `modules/meetings/service.py`.
+- **Tích hợp auto-attendance vào recognition flow** (hoàn thành):
+  - `sure_handler.py`: kết quả "sure" tự động set `final_label="confirmed"` và `resolved_at`, không cần confirm manual.
+  - `recognition/service.py`: sau khi "sure", tự động (1) upsert vector, (2) ghi nhận điểm danh hàng ngày, (3) auto check-in meeting nếu camera gắn với cuộc họp.
+  - `attendance/service.py`: thêm `record_auto_attendance()` — tạo/cập nhật `attendance_records` ngay lập tức.
+  - `meetings/service.py`: thêm `auto_checkin_by_camera()` — tự động check-in nhân viên vào cuộc họp đang hoạt động theo camera.
+  - `meetings/repository.py`: thêm `list_active_meetings_by_camera()`.
+  - `recognition/schemas.py`: thêm `auto_attendance` và `auto_meeting_checkins` vào `RecognizeResponse`.
+  - API docs và PROGRESS đã cập nhật.
 
 ## Quyết định quan trọng
 - Trạng thái điểm danh suy luận từ `recognition_logs.final_label = confirmed`.
@@ -18,13 +26,20 @@
 - **Meeting check-in tự chuyển trạng thái cuộc họp từ `scheduled` → `in_progress`** (kèm ghi `actual_start`) khi có check-in đầu tiên.
 - **Check-out chỉ cho phép khi cuộc họp ở trạng thái `in_progress` hoặc `completed`**, và nhân viên đã check-in trước đó.
 - Body request là optional (chỉ chứa `note`), employee_id lấy từ token của user đang đăng nhập.
+- **Auto-attendance cho "sure" recognition**: khi AI nhận diện chắc chắn (label=sure), hệ thống tự động:
+  - Confirm recognition log (final_label=confirmed, resolved_at=now)
+  - Upsert vector để cải thiện nhận diện
+  - Tạo/cập nhật attendance record (check-in lần đầu, check-out các lần sau)
+  - Check-in vào meeting nếu camera liên kết với cuộc họp đang diễn ra
+  - Không cần manual confirm — confirm endpoint sẽ trả "log da duoc xu ly"
+- **Auto-actions dùng try/except best-effort**: nếu auto-upsert/attendance/meeting check-in lỗi, recognition vẫn trả kết quả bình thường, chỉ log warning.
 
 ## Vấn đề tồn đọng
 - Chưa có job nền tổng hợp điểm danh hằng ngày (cần scheduler riêng).
 - Chưa có UI/seed dữ liệu cho `work_schedules` (cần tạo lịch mặc định để phân loại đi trễ/ra sớm chính xác).
-- Chưa tích hợp face recognition vào luồng meeting check-in (hiện check-in manual qua API, có thể mở rộng gắn `check_in_log_id`/`check_out_log_id` từ recognition flow sau).
+- Auto meeting check-in chỉ xử lý check-in; check-out meeting qua camera chưa được tích hợp (hiện chỉ có manual check-out qua API).
 
 ## Bước tiếp theo
 - Kết nối các sự kiện thực tế để tạo notifications (unknown face, đi trễ, meeting reminder).
 - Hoàn thiện script test performance AI.
-- Tích hợp face recognition vào luồng meeting check-in/check-out (tự động điểm danh qua camera).
+- Tích hợp auto meeting check-out qua camera (khi nhận diện lại sau khi đã check-in).

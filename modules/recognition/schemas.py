@@ -38,3 +38,5 @@ class RecognizeResponse(BaseModel):
     employee: EmployeeBasic | None = None
     score: float | None = None
     candidates: list[Candidate] | None = None
+    auto_attendance: bool | None = None
+    auto_meeting_checkins: list[int] | None = None
