@@ -8,6 +8,8 @@ async def run_manual_cleanup() -> CleanupRunResponse:
     return CleanupRunResponse(
         success=True,
         deleted_recognition_log_images=summary["deleted_recognition_log_images"],
+        deleted_resolved_unknown_queue=summary["deleted_resolved_unknown_queue"],
+        deleted_orphan_qdrant_points=summary["deleted_orphan_qdrant_points"],
         deleted_unreferenced_files=summary["deleted_unreferenced_files"],
         retention_days=summary["retention_days"],
     )

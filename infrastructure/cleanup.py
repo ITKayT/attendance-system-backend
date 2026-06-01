@@ -8,6 +8,7 @@ from core.config import settings
 from infrastructure.database.models import Employee, FaceVector, RecognitionLog, UnknownQueue
 from infrastructure.database.session import AsyncSessionLocal
 from infrastructure.settings.runtime_settings import get_runtime_settings
+from infrastructure.vector_db.qdrant_client import delete_vectors, list_point_ids
 from storage.image_store import delete_image, ensure_storage_dirs, normalize_relative_path
 
 
@@ -24,6 +25,11 @@ async def cleanup_old_images() -> dict[str, int]:
             cutoff=cutoff,
             protected_paths=protected_paths,
         )
+        deleted_resolved_unknown_queue = await _cleanup_resolved_unknown_queue(
+            db=db,
+            cutoff=cutoff,
+        )
+        deleted_orphan_qdrant_points = await _cleanup_orphan_qdrant_points(db)
         await db.commit()
 
     deleted_unreferenced_files = _cleanup_unreferenced_files(
@@ -32,6 +38,8 @@ async def cleanup_old_images() -> dict[str, int]:
     )
     return {
         "deleted_recognition_log_images": deleted_recognition_log_images,
+        "deleted_resolved_unknown_queue": deleted_resolved_unknown_queue,
+        "deleted_orphan_qdrant_points": deleted_orphan_qdrant_points,
         "deleted_unreferenced_files": deleted_unreferenced_files,
         "retention_days": retention_days,
     }
@@ -85,6 +93,33 @@ async def _cleanup_old_recognition_log_images(db, cutoff: datetime, protected_pa
         deleted_count += 1
 
     return deleted_count
+
+
+async def _cleanup_resolved_unknown_queue(db, cutoff: datetime) -> int:
+    result = await db.execute(
+        select(UnknownQueue).where(
+            UnknownQueue.resolved_at.is_not(None),
+            UnknownQueue.resolved_at < cutoff,
+        )
+    )
+    resolved_items = list(result.scalars().all())
+    deleted_count = 0
+
+    for item in resolved_items:
+        await delete_image(item.image_path)
+        await db.delete(item)
+        deleted_count += 1
+
+    return deleted_count
+
+
+async def _cleanup_orphan_qdrant_points(db) -> int:
+    result = await db.execute(select(FaceVector.qdrant_point_id))
+    valid_point_ids = {int(point_id) for point_id in result.scalars().all() if point_id is not None}
+    existing_point_ids = set(list_point_ids())
+    orphan_point_ids = sorted(existing_point_ids - valid_point_ids)
+    delete_vectors(orphan_point_ids)
+    return len(orphan_point_ids)
 
 
 def _cleanup_unreferenced_files(cutoff: datetime, protected_paths: set[str]) -> int:
