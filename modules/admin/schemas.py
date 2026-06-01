@@ -72,10 +72,12 @@ class RuntimeSettingsUpdateRequest(BaseModel):
 
 
 class CleanupRunResponse(BaseModel):
-    """Schema tra ve ket qua sau khi admin chay cleanup anh bang tay."""
+    """Schema tra ve ket qua sau khi admin chay cleanup bang tay."""
 
     success: bool
     deleted_recognition_log_images: int
+    deleted_resolved_unknown_queue: int
+    deleted_orphan_qdrant_points: int
     deleted_unreferenced_files: int
     retention_days: int
 

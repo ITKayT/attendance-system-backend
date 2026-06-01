@@ -96,3 +96,23 @@ def delete_vectors(point_ids: list[int]) -> None:
         collection_name=settings.QDRANT_COLLECTION,
         points_selector=PointIdsList(points=point_ids),
     )
+
+
+def list_point_ids(limit: int = 1000) -> list[int]:
+    client = get_qdrant_client()
+    point_ids: list[int] = []
+    offset = None
+
+    while True:
+        points, offset = client.scroll(
+            collection_name=settings.QDRANT_COLLECTION,
+            limit=limit,
+            offset=offset,
+            with_payload=False,
+            with_vectors=False,
+        )
+        point_ids.extend(int(point.id) for point in points)
+        if offset is None:
+            break
+
+    return point_ids

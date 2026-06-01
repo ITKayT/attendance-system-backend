@@ -557,6 +557,12 @@ Admin meeting APIs manage meeting metadata and participant lists. User self-serv
 
 ### `POST /api/cleanup/run`
 - Role: `admin`.
+- Cleans safe orphan/expired data only:
+  - Deletes old recognition-log image files and sets `recognition_logs.face_image_path = null`.
+  - Deletes resolved `unknown_queue` rows older than `image_retention_days` and their image files.
+  - Deletes Qdrant points that no longer have a matching `face_vectors.qdrant_point_id`.
+  - Deletes old unreferenced image files.
+- Does not delete employees, users, recognition log rows, attendance rows, meetings, or FK history.
 - Runs image cleanup manually.
 
 ## Roles Summary
