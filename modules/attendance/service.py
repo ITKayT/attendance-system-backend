@@ -137,7 +137,7 @@ async def record_auto_attendance(
     """Ghi nhận điểm danh tự động ngay sau khi AI nhận diện thành công (sure).
 
     - Lần đầu trong ngày → tạo record với check_in
-    - Các lần sau → cập nhật check_out (luôn lấy thời gian mới nhất)
+    - Các lần sau → bỏ qua (chỉ dùng giờ check-in, không có checkout)
     """
     local_dt = captured_at.astimezone(LOCAL_TZ) if captured_at.tzinfo else captured_at
     today = local_dt.date()
@@ -150,15 +150,11 @@ async def record_auto_attendance(
             # Record tồn tại nhưng chưa có check_in (tạo sẵn absent)
             existing.check_in_time = captured_at
             existing.check_in_log_id = recognition_log_id
-        else:
-            # Đã có check_in → cập nhật check_out
-            existing.check_out_time = captured_at
-            existing.check_out_log_id = recognition_log_id
-        existing.work_hours = _compute_work_hours(existing.check_in_time, existing.check_out_time)
-        existing.status = _derive_status(today, schedule, existing.check_in_time, existing.check_out_time)
+            existing.status = _derive_status(today, schedule, captured_at)
+        # Đã có check_in → bỏ qua, không cập nhật gì thêm
     else:
         # Chưa có record → tạo mới với check_in
-        status = _derive_status(today, schedule, captured_at, None)
+        status = _derive_status(today, schedule, captured_at)
         await repository.create_attendance_record(
             db=db,
             employee_id=employee_id,
@@ -224,6 +220,7 @@ async def _ensure_attendance_records(
         records_by_emp_date[(record.employee_id, record.date)] = record
 
     # Upsert cho từng nhân viên × từng ngày
+    now_utc = datetime.now(LOCAL_TZ)
     current_date = date_from
     while current_date <= date_to:
         for employee in target_employees:
@@ -231,19 +228,17 @@ async def _ensure_attendance_records(
             logs = logs_by_emp_date.get(key, [])
 
             check_in_log = logs[0] if logs else None
-            check_out_log = logs[-1] if len(logs) > 1 else None
-
             check_in_time = check_in_log.captured_at if check_in_log else None
-            check_out_time = check_out_log.captured_at if check_out_log else None
-            work_hours = _compute_work_hours(check_in_time, check_out_time)
-            status = _derive_status(current_date, schedule, check_in_time, check_out_time)
+            # Không dùng checkout – giờ làm tính từ check_in đến hiện tại
+            work_hours = _compute_work_hours(check_in_time, current_date, now_utc)
+            status = _derive_status(current_date, schedule, check_in_time)
 
             existing = records_by_emp_date.get(key)
             if existing:
                 existing.check_in_time = check_in_time
-                existing.check_out_time = check_out_time
+                existing.check_out_time = None
                 existing.check_in_log_id = check_in_log.id if check_in_log else None
-                existing.check_out_log_id = check_out_log.id if check_out_log else None
+                existing.check_out_log_id = None
                 existing.status = status
                 existing.work_hours = work_hours
             else:
@@ -252,9 +247,9 @@ async def _ensure_attendance_records(
                     employee_id=employee.id,
                     target_date=current_date,
                     check_in_time=check_in_time,
-                    check_out_time=check_out_time,
+                    check_out_time=None,
                     check_in_log_id=check_in_log.id if check_in_log else None,
-                    check_out_log_id=check_out_log.id if check_out_log else None,
+                    check_out_log_id=None,
                     status=status,
                     work_hours=work_hours,
                 )
@@ -281,35 +276,22 @@ def _derive_status(
     target_date: date,
     schedule: WorkSchedule | None,
     check_in_time: datetime | None,
-    check_out_time: datetime | None,
 ) -> str:
-    """Suy luận trạng thái điểm danh dựa trên lịch và thời gian nhận diện."""
+    """Suy luận trạng thái điểm danh dựa trên lịch và thời gian check-in."""
     if check_in_time is None:
         return "absent"
 
     if not schedule:
         return "on_time"
 
-    tzinfo = check_in_time.tzinfo or (check_out_time.tzinfo if check_out_time else None)
+    tzinfo = check_in_time.tzinfo
     schedule_start = _build_schedule_datetime(target_date, schedule.start_time, tzinfo)
-    schedule_end = _build_schedule_datetime(target_date, schedule.end_time, tzinfo)
 
     late_cutoff = schedule_start + timedelta(minutes=schedule.late_threshold_minutes)
     is_late = check_in_time > late_cutoff
-    is_early_leave = check_out_time is not None and check_out_time < schedule_end
-
-    # Half day: làm ít hơn 50% ca so với lịch
-    if check_out_time:
-        scheduled_seconds = (schedule_end - schedule_start).total_seconds()
-        actual_seconds = (check_out_time - check_in_time).total_seconds()
-        if scheduled_seconds > 0 and actual_seconds < scheduled_seconds * 0.5:
-            return "half_day"
 
     if is_late:
         return "late"
-
-    if is_early_leave:
-        return "early_leave"
 
     return "on_time"
 
@@ -328,13 +310,33 @@ def _build_schedule_datetime(
 
 def _compute_work_hours(
     check_in_time: datetime | None,
-    check_out_time: datetime | None,
+    record_date: date | None = None,
+    now_ref: datetime | None = None,
 ) -> float | None:
-    """Tính tổng số giờ làm việc từ thời gian vào và ra."""
-    if not check_in_time or not check_out_time:
+    """Tính giờ làm việc từ check-in đến thời điểm hiện tại (hoặc cuối ngày nếu là ngày trước).
+
+    - Ngày hôm nay: check_in → now
+    - Ngày trước: check_in → cuối ca (hoặc 18:00 mặc định)
+    """
+    if not check_in_time:
         return None
-    delta = check_out_time - check_in_time
-    hours = delta.total_seconds() / 3600
+    if now_ref is None:
+        now_ref = datetime.now(LOCAL_TZ)
+    today = now_ref.date()
+    if record_date is None:
+        record_date = today
+
+    if record_date == today:
+        # Ngày hôm nay: tính đến thời điểm hiện tại
+        end_time = now_ref
+    else:
+        # Ngày trước: tính đến cuối ca (18:00) cùng timezone
+        from datetime import time as dt_time
+        tz = check_in_time.tzinfo or LOCAL_TZ
+        end_time = datetime.combine(record_date, dt_time(18, 0), tzinfo=tz)
+
+    delta = end_time - check_in_time
+    hours = max(delta.total_seconds() / 3600, 0)
     return round(hours, 2)
 
 
@@ -342,16 +344,21 @@ def _build_attendance_item(
     record,
     employee_name: str | None,
 ) -> AttendanceListItemResponse:
-    """Chuyển bản ghi ORM sang response."""
+    """Chuyển bản ghi ORM sang response.
+
+    work_hours được tính động từ check_in đến hiện tại (ngày hôm nay)
+    hoặc đến cuối ca (ngày trước).
+    """
+    work_hours = _compute_work_hours(record.check_in_time, record.date)
     return AttendanceListItemResponse(
         id=record.id,
         employee_id=record.employee_id,
         employee_name=employee_name,
         date=record.date,
         check_in_time=record.check_in_time,
-        check_out_time=record.check_out_time,
+        check_out_time=None,
         status=record.status,
-        work_hours=record.work_hours,
+        work_hours=work_hours,
         note=record.note,
     )
 

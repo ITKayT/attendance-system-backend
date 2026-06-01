@@ -28,7 +28,7 @@ class Settings(BaseSettings):
 
     # AI server
     AI_SERVER_HOST: str = "172.16.75.66"
-    AI_SERVER_EMBED_PORT: int = 8001
+    AI_SERVER_EMBED_PORT: int = 8002
     AI_SERVER_PREFIX: str = "/api/v1"
     AI_SERVER_TIMEOUT: int = 10
 
