@@ -29,10 +29,11 @@
 - **Auto-attendance cho "sure" recognition**: khi AI nhận diện chắc chắn (label=sure), hệ thống tự động:
   - Confirm recognition log (final_label=confirmed, resolved_at=now)
   - Upsert vector để cải thiện nhận diện
-  - Tạo/cập nhật attendance record (check-in lần đầu, check-out các lần sau)
+  - Tạo/cập nhật attendance record (chỉ ghi nhận check-in lần đầu tiên trong ngày, bỏ qua các lần nhận diện sau do áp dụng mô hình check-in-only)
   - Check-in vào meeting nếu camera liên kết với cuộc họp đang diễn ra
   - Không cần manual confirm — confirm endpoint sẽ trả "log da duoc xu ly"
 - **Auto-actions dùng try/except best-effort**: nếu auto-upsert/attendance/meeting check-in lỗi, recognition vẫn trả kết quả bình thường, chỉ log warning.
+- **Viết lại tài liệu API điểm danh**: Cập nhật lại toàn bộ API liên quan đến điểm danh hàng ngày, điểm danh cuộc họp, tích hợp nhận diện tự động và bổ sung các lưu ý quan trọng về cách tính toán giờ làm việc động và cơ chế tự động đồng bộ hóa.
 
 ## Vấn đề tồn đọng
 - Chưa có job nền tổng hợp điểm danh hằng ngày (cần scheduler riêng).

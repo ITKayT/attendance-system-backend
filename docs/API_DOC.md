@@ -68,21 +68,34 @@ Deleted employees: `employees.status = "deleted"` is treated as removed. List, e
 ## Recognition
 
 ### `POST /api/recognition`
-- Public.
-- Content type: `multipart/form-data`.
-- Fields:
-  - `image`: required file.
-  - `camera_id`: optional integer form field.
-- Response labels:
-  - `sure`: includes `recognition_log_id`, `employee`, `score`. Auto-confirmed: `final_label` is set to `confirmed` immediately. Also includes:
-    - `auto_attendance`: `true` if daily attendance record was created/updated.
-    - `auto_meeting_checkins`: list of `meeting_id` auto-checked-in (if camera is linked to active meetings and employee is a participant).
-  - `review`: includes `recognition_log_id`, `employee`, `score`, `candidates`.
-  - `unknown`: includes `recognition_log_id`.
-  - `no_face`: no face detected.
-- Common errors:
-  - `400`: invalid image rejected by AI service.
-  - `502`: AI service unavailable or invalid AI response.
+- **Access**: Public
+- **Content type**: `multipart/form-data`
+- **Fields**:
+  - `image`: required file (Dữ liệu ảnh camera chụp được).
+  - `camera_id`: optional integer (ID của camera ghi nhận).
+- **Mô tả hành vi nhận diện (Response Labels & Auto-actions)**:
+  - Nhãn trả về gồm: `sure` (nhận diện chắc chắn), `review` (cần xem xét lại), `unknown` (khuôn mặt lạ), `no_face` (không phát hiện khuôn mặt).
+  - **Với nhãn `sure`**: Hệ thống sẽ tự động xác nhận log nhận diện (`final_label` lưu là `confirmed` ngay lập tức). Đi kèm các hành vi tự động (auto-actions):
+    - `auto_attendance`: Trả về `true` nếu bản ghi điểm danh hàng ngày được tạo hoặc cập nhật (giờ check-in được ghi nhận nếu là lần đầu tiên trong ngày).
+    - `auto_meeting_checkins`: Trả về mảng danh sách ID cuộc họp (`[meeting_id, ...]`) mà nhân viên được tự động check-in (nếu camera có liên kết với cuộc họp đang hoạt động).
+- **Response Example (`sure` label)**:
+  ```json
+  {
+    "label": "sure",
+    "recognition_log_id": 105,
+    "employee": {
+      "id": 2,
+      "full_name": "Nguyen Van A"
+    },
+    "score": 0.85,
+    "candidates": null,
+    "auto_attendance": true,
+    "auto_meeting_checkins": [1, 3]
+  }
+  ```
+- **Common errors**:
+  - `400`: File ảnh không hợp lệ hoặc bị từ chối bởi AI service.
+  - `502`: AI service không hoạt động hoặc phản hồi lỗi từ server AI.
 
 ### `POST /api/recognition/confirm`
 - Public.
@@ -135,90 +148,204 @@ All routes in this section require any authenticated active user.
   - `limit`: default `100`, min `1`, max `500`.
 
 ### `GET /api/me/attendance`
-- Roles: `admin`, `reviewer`, `employee`.
-- Query:
-  - `date_from`: optional date.
-  - `date_to`: optional date.
-  - `status`: optional, one of `on_time`, `late`, `absent`, `half_day`, `early_leave`.
+- **Roles**: `admin`, `reviewer`, `employee`
+- **Description**: Nhân viên tự xem lịch sử điểm danh của bản thân.
+- **Query Parameters**:
+  - `date_from` (optional date, YYYY-MM-DD): Lọc từ ngày.
+  - `date_to` (optional date, YYYY-MM-DD): Lọc đến ngày.
+  - `status` (optional string): Lọc theo trạng thái (`on_time`, `late`, `absent`, `half_day`, `early_leave`).
+- **Response**: Array of `AttendanceListItemResponse`
+  ```json
+  [
+    {
+      "id": 1,
+      "employee_id": 2,
+      "employee_name": "Nguyen Van A",
+      "date": "2026-06-01",
+      "check_in_time": "2026-06-01T08:05:00+07:00",
+      "check_out_time": null,
+      "status": "on_time",
+      "work_hours": 7.08,
+      "note": null
+    }
+  ]
+  ```
+- **Lưu ý**:
+  - API yêu cầu tài khoản người dùng đăng nhập phải được liên kết với một nhân viên trong hệ thống (trường `employee_id` của tài khoản không được rỗng).
+  - Trước khi truy xuất dữ liệu, hệ thống tự động đồng bộ hóa các bản ghi điểm danh cá nhân của nhân viên đó trong khoảng thời gian yêu cầu.
 
 ### `POST /api/me/meetings/{meeting_id}/checkin`
-- Roles: `admin`, `reviewer`, `employee`.
-- Self-service meeting check-in. The `employee_id` is taken from the authenticated user's token/account link.
-- Body is optional:
-```json
-{
-  "note": "Optional note"
-}
-```
-- Response:
-```json
-{
-  "success": true,
-  "message": "Check-in thanh cong"
-}
-```
-- Side effect: if the meeting status is `scheduled`, it is changed to `in_progress` and `actual_start` is set.
-- Common errors:
-  - `400`: account is not linked to an employee, meeting is completed/cancelled, or participant already checked in.
-  - `404`: meeting not found or employee is not in the meeting participant list.
+- **Roles**: `admin`, `reviewer`, `employee`
+- **Description**: Nhân viên thực hiện tự check-in (self-service) vào cuộc họp.
+- **Request Body** (optional JSON):
+  ```json
+  {
+    "note": "Di muon do ket xe"
+  }
+  ```
+- **Response**:
+  ```json
+  {
+    "success": true,
+    "message": "Check-in thanh cong"
+  }
+  ```
+- **Lưu ý & Quy trình tự động**:
+  - **Tự chuyển trạng thái cuộc họp**: Khi lượt check-in đầu tiên của cuộc họp được ghi nhận thành công, trạng thái cuộc họp sẽ tự động chuyển từ `scheduled` sang `in_progress` và cập nhật thời gian bắt đầu thực tế `actual_start` thành thời gian hiện tại.
+  - **Điều kiện check-in**: Cuộc họp phải ở trạng thái cho phép check-in (`scheduled` hoặc `in_progress`). Nhân viên phải nằm trong danh sách người tham gia cuộc họp đó và chưa từng check-in trước đó.
 
 ### `POST /api/me/meetings/{meeting_id}/checkout`
-- Roles: `admin`, `reviewer`, `employee`.
-- Self-service meeting check-out. The `employee_id` is taken from the authenticated user's token/account link.
-- Body is optional:
-```json
-{
-  "note": "Optional note"
-}
-```
-- Response:
-```json
-{
-  "success": true,
-  "message": "Check-out thanh cong"
-}
-```
-- Common errors:
-  - `400`: account is not linked to an employee, meeting has not started/cancelled, participant has not checked in, or participant already checked out.
-  - `404`: meeting not found or employee is not in the meeting participant list.
+- **Roles**: `admin`, `reviewer`, `employee`
+- **Description**: Nhân viên thực hiện tự check-out (self-service) ra khỏi cuộc họp.
+- **Request Body** (optional JSON):
+  ```json
+  {
+    "note": "Ve som 5 phut do co viec ca nhan"
+  }
+  ```
+- **Response**:
+  ```json
+  {
+    "success": true,
+    "message": "Check-out thanh cong"
+  }
+  ```
+- **Lưu ý & Điều kiện check-out**:
+  - Chỉ cho phép check-out khi cuộc họp đang ở trạng thái `in_progress` hoặc `completed`.
+  - Nhân viên phải đã check-in thành công trước đó và chưa thực hiện check-out lần nào cho cuộc họp này.
+  - **Khác biệt với điểm danh hàng ngày**: Điểm danh cuộc họp vẫn hỗ trợ đầy đủ cả check-in và check-out (lưu trữ trong `meeting_participants`), trong khi điểm danh hàng ngày là check-in-only.
 
 ## Attendance
 
 Attendance records are created/updated in real-time when a `sure` recognition occurs (auto-attendance). They are also derived from confirmed recognition logs and re-synced when attendance query APIs are requested.
 
+### Hướng dẫn & Lưu ý quan trọng về Điểm danh Hàng ngày (Daily Attendance Key Notes)
+
+> [!IMPORTANT]
+> **1. Cơ chế Chỉ Check-in (Check-in-only Model)**
+> - Hệ thống hoạt động theo mô hình **chỉ ghi nhận giờ check-in**. Lần nhận diện chắc chắn (`sure`) hoặc lần xác nhận log đầu tiên trong ngày sẽ được dùng làm thời gian `check_in_time`.
+> - Hệ thống **không ghi nhận check-out** cho điểm danh hàng ngày. Cột `check_out_time` của các bản ghi điểm danh hàng ngày luôn bằng `null`.
+> - Các lần nhận diện tiếp theo của nhân viên đó trong ngày sẽ được hệ thống bỏ qua và không cập nhật vào bản ghi điểm danh hàng ngày.
+>
+> **2. Cơ chế Tính giờ làm việc Động (Dynamic Work Hours Calculation)**
+> - Số giờ làm việc (`work_hours`) **không được lưu trữ tĩnh cố định** trong cơ sở dữ liệu khi điểm danh hàng ngày mà được tính toán động (dynamic) ngay tại thời điểm truy vấn API:
+>   - **Đối với ngày hôm nay (Today)**: Tính từ thời gian check-in (`check_in_time`) cho đến **thời điểm hiện tại** (thời gian gọi API). Số giờ làm việc này sẽ tăng dần theo thời gian trong ngày.
+>   - **Đối với các ngày trong quá khứ**: Tính từ thời gian check-in (`check_in_time`) cho đến **18:00** (giờ kết thúc ca làm việc mặc định).
+>   - **Trường hợp vắng mặt (absent)**: Không có giờ check-in thì `work_hours` trả về `null`.
+>   - Giá trị trả về là kiểu Float và được làm tròn đến 2 chữ số thập phân.
+>
+> **3. Tự động đồng bộ hóa dữ liệu (Auto-Sync / Ensure Records)**
+> - Để đảm bảo tính chính xác và không bị thiếu sót dữ liệu, bất kỳ khi nào các API truy vấn điểm danh được gọi (bao gồm: lấy danh sách, lấy báo cáo, xem lịch sử cá nhân, hoặc xuất file CSV), hệ thống sẽ tự động thực hiện tiến trình đồng bộ (`_ensure_attendance_records`):
+>   - Hệ thống tự động quét và tạo sẵn các bản ghi điểm danh (mặc định trạng thái là `absent`) cho tất cả nhân viên đang hoạt động (active) trong khoảng ngày được truy vấn nếu chưa tồn tại bản ghi.
+>   - Nếu nhân viên có các log nhận diện đã được xác nhận (`confirmed`), hệ thống sẽ tự động cập nhật lại thời gian `check_in_time` và tự động cập nhật trạng thái điểm danh tương ứng.
+>
+> **4. Phân loại Trạng thái Điểm danh (Attendance Statuses)**
+> - Hiện tại hệ thống hỗ trợ các trạng thái: `on_time` (đúng giờ), `late` (đi trễ), `absent` (vắng mặt), `half_day` (nửa ngày), `early_leave` (về sớm).
+> - Trong logic tự động suy luận trạng thái hiện tại (`_derive_status`):
+>   - Nếu không có check-in: Trạng thái là `absent`.
+>   - Nếu có check-in và trễ hơn giờ quy định trong lịch làm việc (`WorkSchedule`) cộng với ngưỡng cho phép (`late_threshold_minutes`): Trạng thái là `late`.
+>   - Nếu có check-in đúng giờ hoặc không có lịch làm việc mặc định được cấu hình trong hệ thống: Trạng thái mặc định là `on_time`.
+>   - Các trạng thái `half_day` và `early_leave` hiện không được sinh tự động do hệ thống áp dụng mô hình check-in-only.
+
 ### `GET /api/attendance`
-- Role: `admin`.
-- Query:
-  - `date_from`: optional date.
-  - `date_to`: optional date.
-  - `employee_id`: optional integer.
-  - `status`: optional, one of `on_time`, `late`, `absent`, `half_day`, `early_leave`.
+- **Role**: `admin`
+- **Description**: Lấy danh sách chi tiết các bản ghi điểm danh của toàn bộ nhân viên theo bộ lọc. Hệ thống tự động chạy đồng bộ hóa trước khi trả dữ liệu.
+- **Query Parameters**:
+  - `date_from` (optional date, YYYY-MM-DD): Lọc từ ngày.
+  - `date_to` (optional date, YYYY-MM-DD): Lọc đến ngày.
+  - `employee_id` (optional integer): Lọc theo ID nhân viên.
+  - `status` (optional string): Lọc theo trạng thái điểm danh (`on_time`, `late`, `absent`, `half_day`, `early_leave`).
+- **Response**: Array of `AttendanceListItemResponse`
+  ```json
+  [
+    {
+      "id": 1,
+      "employee_id": 2,
+      "employee_name": "Nguyen Van A",
+      "date": "2026-06-01",
+      "check_in_time": "2026-06-01T08:05:00+07:00",
+      "check_out_time": null,
+      "status": "on_time",
+      "work_hours": 7.08,
+      "note": null
+    }
+  ]
+  ```
 
 ### `GET /api/attendance/today`
-- Role: `admin`.
+- **Role**: `admin`
+- **Description**: Tổng hợp số lượng điểm danh trong ngày hôm nay theo từng trạng thái.
+- **Response**: `AttendanceTodaySummaryResponse`
+  ```json
+  {
+    "date": "2026-06-01",
+    "stats": {
+      "total_employees": 10,
+      "present_count": 8,
+      "late_count": 2,
+      "absent_count": 2,
+      "on_time_count": 6,
+      "early_leave_count": 0,
+      "half_day_count": 0
+    }
+  }
+  ```
 
 ### `GET /api/attendance/report`
-- Role: `admin`.
-- Query:
-  - `date_from`: required date.
-  - `date_to`: required date.
-  - `employee_id`: optional integer.
-  - `status`: optional, one of `on_time`, `late`, `absent`, `half_day`, `early_leave`.
+- **Role**: `admin`
+- **Description**: Lấy báo cáo điểm danh chi tiết kèm thống kê số lượng theo khoảng ngày.
+- **Query Parameters**:
+  - `date_from` (required date, YYYY-MM-DD): Ngày bắt đầu.
+  - `date_to` (required date, YYYY-MM-DD): Ngày kết thúc.
+  - `employee_id` (optional integer): Lọc theo ID nhân viên.
+  - `status` (optional string): Lọc theo trạng thái.
+- **Response**: `AttendanceReportResponse`
+  ```json
+  {
+    "date_from": "2026-06-01",
+    "date_to": "2026-06-01",
+    "stats": {
+      "total_employees": 10,
+      "present_count": 8,
+      "late_count": 2,
+      "absent_count": 2,
+      "on_time_count": 6,
+      "early_leave_count": 0,
+      "half_day_count": 0
+    },
+    "records": [
+      {
+        "id": 1,
+        "employee_id": 2,
+        "employee_name": "Nguyen Van A",
+        "date": "2026-06-01",
+        "check_in_time": "2026-06-01T08:05:00+07:00",
+        "check_out_time": null,
+        "status": "on_time",
+        "work_hours": 7.08,
+        "note": null
+      }
+    ]
+  }
+  ```
+- **Common Errors**:
+  - `400`: `date_from` sau `date_to` hoặc trạng thái `status` lọc không hợp lệ.
 
 ### `POST /api/attendance/export`
-- Role: `admin`.
-- Body:
-```json
-{
-  "date_from": "2026-05-01",
-  "date_to": "2026-05-26",
-  "employee_id": 1,
-  "status": "on_time",
-  "format": "csv"
-}
-```
-- `format`: only `csv` is supported.
-- Response: CSV file.
+- **Role**: `admin`
+- **Description**: Xuất file báo cáo điểm danh dưới dạng CSV theo bộ lọc cấu hình. (Đồng thời có thể dùng route tương đương là `POST /api/export/attendance`).
+- **Body**: `AttendanceExportRequest`
+  ```json
+  {
+    "date_from": "2026-05-01",
+    "date_to": "2026-05-26",
+    "employee_id": 1,
+    "status": "on_time",
+    "format": "csv"
+  }
+  ```
+- **Response**: Tải xuống tệp tin dạng file text/csv.
+- **Lưu ý**: Chỉ hỗ trợ xuất định dạng `csv`.
 
 ## Notifications
 
@@ -325,69 +452,131 @@ These routes are CSV export aliases/services. `POST /api/attendance/export` also
 
 Admin meeting APIs manage meeting metadata and participant lists. User self-service check-in/check-out is under `/api/me/meetings/{meeting_id}/...`.
 
+### Hướng dẫn & Lưu ý quan trọng về Điểm danh Cuộc họp (Meeting Attendance Key Notes)
+
+> [!IMPORTANT]
+> **1. Hỗ trợ cả Check-in và Check-out**
+> - Không giống như điểm danh hàng ngày chỉ ghi nhận check-in (check-in-only), điểm danh cuộc họp hỗ trợ đầy đủ cả check-in và check-out. Các mốc thời gian và log nhận diện liên quan được lưu trữ trực tiếp trong bảng `meeting_participants`.
+>
+> **2. Tự động chuyển đổi trạng thái Cuộc họp (Meeting State Transitions)**
+> - Cuộc họp có các trạng thái: `scheduled` (được lên lịch), `in_progress` (đang diễn ra), `completed` (đã kết thúc), `cancelled` (đã hủy).
+> - **Luồng tự động**: Khi có thành viên đầu tiên check-in thành công (thủ công qua API hoặc tự động qua camera), nếu cuộc họp đang ở trạng thái `scheduled`, hệ thống sẽ tự động chuyển trạng thái cuộc họp sang `in_progress` và gán thời gian bắt đầu thực tế `actual_start` bằng thời điểm check-in đó.
+>
+> **3. Tự động điểm danh qua Camera (Auto Meeting Check-in)**
+> - Mỗi cuộc họp có thể được liên kết với một camera thông qua `camera_id`.
+> - Khi hệ thống nhận diện thành công khuôn mặt của nhân viên với nhãn chắc chắn (`sure`), hệ thống sẽ tìm kiếm các cuộc họp đang hoạt động (trạng thái `scheduled` hoặc `in_progress`) được liên kết với camera tương ứng.
+> - Nếu nhân viên đó nằm trong danh sách người tham gia cuộc họp và chưa thực hiện check-in, hệ thống sẽ **tự động check-in** cho nhân viên vào cuộc họp đó.
+> - Các lượt nhận diện sau đó qua camera sẽ không tự động check-out (check-out cuộc họp hiện chỉ hỗ trợ thủ công qua API self-service `/checkout`).
+
 ### `POST /api/meetings`
-- Role: `admin`.
-- Body:
-```json
-{
-  "title": "Weekly sync",
-  "description": "Weekly updates",
-  "scheduled_start": "2026-05-26T09:00:00Z",
-  "scheduled_end": "2026-05-26T10:00:00Z",
-  "location": "Room A",
-  "camera_id": 1
-}
-```
+- **Role**: `admin`
+- **Description**: Tạo cuộc họp mới.
+- **Body**: `MeetingCreateRequest`
+  ```json
+  {
+    "title": "Weekly sync",
+    "description": "Weekly updates",
+    "scheduled_start": "2026-05-26T09:00:00Z",
+    "scheduled_end": "2026-05-26T10:00:00Z",
+    "location": "Room A",
+    "camera_id": 1
+  }
+  ```
+- **Response**: `MeetingDetailResponse`
 
 ### `GET /api/meetings`
-- Role: `admin`.
-- Query:
-  - `date_from`: optional date.
-  - `date_to`: optional date.
-  - `status`: optional status.
+- **Role**: `admin`
+- **Description**: Lấy danh sách các cuộc họp theo bộ lọc.
+- **Query Parameters**:
+  - `date_from` (optional date): Lọc theo ngày bắt đầu.
+  - `date_to` (optional date): Lọc theo ngày kết thúc.
+  - `status` (optional string): Lọc theo trạng thái cuộc họp.
+- **Response**: Array of `MeetingListItemResponse`
 
 ### `GET /api/meetings/{meeting_id}`
-- Role: `admin`.
+- **Role**: `admin`
+- **Description**: Lấy thông tin chi tiết của cuộc họp kèm danh sách người tham gia.
+- **Response**: `MeetingDetailResponse`
 
 ### `PATCH /api/meetings/{meeting_id}`
-- Role: `admin`.
-- Body: all fields are optional.
-```json
-{
-  "title": "Weekly sync",
-  "description": "Weekly updates",
-  "scheduled_start": "2026-05-26T09:00:00Z",
-  "scheduled_end": "2026-05-26T10:00:00Z",
-  "actual_start": "2026-05-26T09:05:00Z",
-  "actual_end": "2026-05-26T10:02:00Z",
-  "location": "Room A",
-  "camera_id": 1,
-  "status": "in_progress"
-}
-```
-- Supported statuses: `scheduled`, `in_progress`, `completed`, `cancelled`.
+- **Role**: `admin`
+- **Description**: Cập nhật thông tin cuộc họp.
+- **Body**: `MeetingUpdateRequest` (các trường đều là optional)
+  ```json
+  {
+    "title": "Weekly sync",
+    "description": "Weekly updates",
+    "scheduled_start": "2026-05-26T09:00:00Z",
+    "scheduled_end": "2026-05-26T10:00:00Z",
+    "actual_start": "2026-05-26T09:05:00Z",
+    "actual_end": "2026-05-26T10:02:00Z",
+    "location": "Room A",
+    "camera_id": 1,
+    "status": "in_progress"
+  }
+  ```
+- **Response**: `MeetingDetailResponse`
 
 ### `DELETE /api/meetings/{meeting_id}`
-- Role: `admin`.
-- Cancels the meeting by setting status to `cancelled`.
+- **Role**: `admin`
+- **Description**: Hủy cuộc họp. Hệ thống không xóa vật lý bản ghi mà chuyển trạng thái cuộc họp sang `cancelled`.
+- **Response**: `MeetingActionResponse`
 
 ### `POST /api/meetings/{meeting_id}/participants`
-- Role: `admin`.
-- Body:
-```json
-{
-  "employee_ids": [1, 2, 3]
-}
-```
-- Deleted employees are rejected.
-- Existing participants are skipped.
+- **Role**: `admin`
+- **Description**: Thêm danh sách nhân viên tham gia cuộc họp.
+- **Body**:
+  ```json
+  {
+    "employee_ids": [1, 2, 3]
+  }
+  ```
+- **Lưu ý**: Các nhân viên đã bị xóa (`deleted`) sẽ bị từ chối. Nhân viên đã có trong danh sách sẽ được bỏ qua (không tạo trùng lặp).
+- **Response**: `MeetingActionResponse`
 
 ### `DELETE /api/meetings/{meeting_id}/participants/{emp_id}`
-- Role: `admin`.
+- **Role**: `admin`
+- **Description**: Xóa nhân viên ra khỏi danh sách tham gia cuộc họp.
+- **Response**: `MeetingActionResponse`
 
 ### `GET /api/meetings/{meeting_id}/attendance`
-- Role: `admin`.
-- Returns total participant counts and participant check-in/check-out details.
+- **Role**: `admin`
+- **Description**: Lấy thống kê số lượng và danh sách chi tiết điểm danh check-in/check-out của toàn bộ người tham gia cuộc họp.
+- **Response**: `MeetingAttendanceResponse`
+  ```json
+  {
+    "meeting_id": 1,
+    "total_participants": 3,
+    "present_count": 2,
+    "absent_count": 0,
+    "excused_count": 0,
+    "invited_count": 1,
+    "participants": [
+      {
+        "id": 5,
+        "employee_id": 1,
+        "employee_name": "Nguyen Van A",
+        "status": "present",
+        "check_in_time": "2026-06-01T09:02:00+07:00",
+        "check_in_log_id": 102,
+        "check_out_time": "2026-06-01T10:01:00+07:00",
+        "check_out_log_id": null,
+        "note": "Checked out manually"
+      },
+      {
+        "id": 6,
+        "employee_id": 2,
+        "employee_name": "Nguyen Van B",
+        "status": "invited",
+        "check_in_time": null,
+        "check_in_log_id": null,
+        "check_out_time": null,
+        "check_out_log_id": null,
+        "note": null
+      }
+    ]
+  }
+  ```
 
 ## Unknown Queue
 
