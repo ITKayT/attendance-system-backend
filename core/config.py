@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     # Auth
     SECRET_KEY: str
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
+    REFRESH_TOKEN_EXPIRE_DAYS: int = 1
 
     # AI server
     AI_SERVER_HOST: str = "172.16.75.66"

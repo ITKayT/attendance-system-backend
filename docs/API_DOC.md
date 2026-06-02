@@ -29,6 +29,7 @@ Authorization: Bearer <token>
 Public routes:
 - `GET /health`
 - `POST /api/auth/login`
+- `POST /api/auth/refresh`
 - `POST /api/recognition`
 - `POST /api/recognition/confirm`
 
@@ -60,10 +61,29 @@ Deleted employees: `employees.status = "deleted"` is treated as removed. List, e
 ```json
 {
   "access_token": "jwt_token",
+  "refresh_token": "refresh_jwt_token",
   "token_type": "bearer"
 }
 ```
 - Users linked to deleted employees cannot login.
+
+### `POST /api/auth/refresh`
+- Public.
+- Body:
+```json
+{
+  "refresh_token": "refresh_jwt_token"
+}
+```
+- Response:
+```json
+{
+  "access_token": "new_jwt_token",
+  "refresh_token": "new_refresh_jwt_token",
+  "token_type": "bearer"
+}
+```
+- Refresh token must be sent in the request body. Protected APIs still require `Authorization: Bearer <access_token>`.
 
 ## Recognition
 
