@@ -489,10 +489,11 @@ Admin meeting APIs manage meeting metadata and participant lists. User self-serv
 
 Workflow alignment:
 - `POST /api/meetings` can create the meeting and initial participant list in one request via `employee_ids`.
-- Meeting invitation creates in-app notifications for linked employee users. Email sending is not implemented because the project has no SMTP/email infrastructure yet.
+- Meeting invitation creates in-app notifications for linked employee users and sends email when SMTP is enabled (`EMAIL_ENABLED=true`, `SMTP_HOST`, `SMTP_FROM_EMAIL` or `SMTP_USERNAME`).
 - Meeting attendance status is derived from check-in/capture time: within 30 minutes before `scheduled_start` => `present`, between `scheduled_start` and `scheduled_end` => `late`, after `scheduled_end` => `absent`.
 - `POST /api/me/meetings/{meeting_id}/absence-request` marks the participant `excused` only when requested at least 30 minutes before `scheduled_start`.
 - `POST /api/meetings/{meeting_id}/complete` marks unchecked `invited` participants as `absent` after the meeting end.
+- Recognition from the meeting camera still updates unchecked participants after the meeting is `completed`; when the capture time is after `scheduled_end`, backend saves `check_in_time` and keeps/sets `status=absent`.
 - Assigning an item from unknown queue to an existing employee re-applies meeting attendance using the queue `first_seen_at` and `camera_id` when the employee is in the meeting list.
 
 ### Hướng dẫn & Lưu ý quan trọng về Điểm danh Cuộc họp (Meeting Attendance Key Notes)

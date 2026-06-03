@@ -4,6 +4,7 @@ from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from infrastructure.database.models import Meeting, User
+from infrastructure.email_sender import send_bulk_email
 from modules.meetings import repository
 from modules.meetings.schemas import (
     MeetingActionResponse,
@@ -526,16 +527,23 @@ async def _notify_meeting_participants(
     """Tạo notification mời họp cho các employee có tài khoản liên kết."""
     users = await repository.list_users_by_employee_ids(db=db, employee_ids=employee_ids)
     user_ids = [user.id for user in users]
-    if not user_ids:
-        return
-    await repository.create_notifications(
-        db=db,
-        user_ids=user_ids,
-        type_="meeting",
-        title=title,
-        message=message,
-        data=data,
-    )
+    if user_ids:
+        await repository.create_notifications(
+            db=db,
+            user_ids=user_ids,
+            type_="meeting",
+            title=title,
+            message=message,
+            data=data,
+        )
+
+    recipients = [user.email for user in users if user.email]
+    if recipients:
+        await send_bulk_email(
+            recipients=recipients,
+            subject=title,
+            body=_build_meeting_invitation_email(message=message, data=data),
+        )
 
 
 def _validate_schedule(start_at, end_at) -> None:
@@ -560,6 +568,16 @@ def _build_checkin_message(meeting_title: str, status: str) -> str:
     if status == "absent":
         return f"The meeting {meeting_title} ended"
     return f"Attendance check {meeting_title}"
+
+
+def _build_meeting_invitation_email(message: str, data: dict) -> str:
+    meeting_id = data.get("meeting_id")
+    lines = [message]
+    if meeting_id is not None:
+        lines.append(f"Meeting ID: {meeting_id}")
+    lines.append("")
+    lines.append("Please check your Attendance System notifications for details.")
+    return "\n".join(lines)
 
 
 def _as_aware_utc(value: datetime) -> datetime:

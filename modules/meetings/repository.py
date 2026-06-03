@@ -212,10 +212,10 @@ async def list_active_meetings_by_camera(
     camera_id: int,
     captured_at: datetime,
 ) -> list[Meeting]:
-    """Lấy danh sách cuộc họp đang hoạt động (scheduled/in_progress) theo camera."""
+    """Lay meeting theo camera co the cap nhat attendance tai thoi diem capture."""
     query = select(Meeting).where(
         Meeting.camera_id == camera_id,
-        Meeting.status.in_(["scheduled", "in_progress"]),
+        Meeting.status.in_(["scheduled", "in_progress", "completed"]),
         Meeting.scheduled_start <= captured_at + EARLY_CHECKIN_WINDOW,
         Meeting.scheduled_end.is_not(None),
         Meeting.scheduled_end >= captured_at - POST_END_MATCH_WINDOW,
