@@ -56,6 +56,8 @@ class Settings(BaseSettings):
     # Dedup unknown_queue
     DEDUP_THRESHOLD: float = 0.30    # similarity > này → cùng người, cập nhật bản ghi
 
+    RECOGNITION_LOG_COOLDOWN_MINUTES: int = 15
+
     class Config:
         env_file = ".env"
         env_file_encoding = "utf-8"

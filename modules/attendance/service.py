@@ -131,7 +131,7 @@ async def export_attendance(
 async def record_auto_attendance(
     db: AsyncSession,
     employee_id: int,
-    recognition_log_id: int,
+    recognition_log_id: int | None,
     captured_at: datetime,
 ) -> bool:
     """Ghi nhận điểm danh tự động ngay sau khi AI nhận diện thành công (sure).

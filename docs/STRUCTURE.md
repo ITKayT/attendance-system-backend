@@ -24,6 +24,11 @@ Attendance System/
 ├── modules/
 │   ├── admin/
 │   │   └── schemas.py
+│   ├── cameras/
+│   │   ├── repository.py
+│   │   ├── routes.py
+│   │   ├── schemas.py
+│   │   └── service.py
 │   ├── auth/
 │   │   ├── routes.py
 │   │   └── schemas.py
@@ -140,6 +145,7 @@ Attendance System/
 - `main.py` include `api.router` tại prefix `/api`
 - `api/router.py` hiện include trực tiếp:
   - `modules.auth.routes` tại `/api/auth/*`
+  - `modules.cameras.routes` tại `/api/cameras/*`
   - `modules.attendance.routes` tại `/api/attendance/*` và `/api/me/attendance`
   - `modules.recognition.routes` tại `/api/recognition` và `/api/recognition/confirm`
   - `modules.me.routes` tại `/api/me/*` (bao gồm self-service meeting check-in/check-out/absence-request)
@@ -160,6 +166,7 @@ Các file `api/auth.py`, `api/me.py`, `api/recognize.py`, `api/confirm.py`, `api
 
 Các route domain hiện gọi trực tiếp service domain:
 - `modules.auth.routes` xử lý login
+- `modules.cameras.routes` gọi `modules.cameras.service`
 - `modules.attendance.routes` gọi `modules.attendance.service`
 - `modules.recognition.routes` gọi `modules.recognition.service`
 - `modules.me.routes` gọi `modules.me.service` và `modules.meetings.service` (meeting check-in/check-out/absence-request)
@@ -177,6 +184,7 @@ Các route domain hiện gọi trực tiếp service domain:
 Repository/query layer đang chạy thật:
 - `modules.employees.repository`
 - `modules.users.repository`
+- `modules.cameras.repository`
 - `modules.meetings.repository`
 - `modules.unknown_queue.repository`
 - `modules.recognition_logs.repository`

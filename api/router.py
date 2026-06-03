@@ -2,6 +2,7 @@ from fastapi import APIRouter
 
 from modules.auth.routes import router as auth_router
 from modules.attendance.routes import router as attendance_router
+from modules.cameras.routes import router as cameras_router
 from modules.cleanup.routes import router as cleanup_router
 from modules.dashboard.routes import router as dashboard_router
 from modules.employees.routes import router as employees_router
@@ -18,6 +19,7 @@ from modules.users.routes import router as users_router
 router = APIRouter()
 
 router.include_router(auth_router, prefix="/auth", tags=["Auth"])
+router.include_router(cameras_router, tags=["Cameras"])
 router.include_router(attendance_router, tags=["Attendance"])
 router.include_router(recognize_router, tags=["Recognition"])
 router.include_router(confirm_router, tags=["Recognition"])

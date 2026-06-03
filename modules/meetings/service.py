@@ -312,7 +312,7 @@ async def auto_checkin_by_camera(
     db: AsyncSession,
     camera_id: int,
     employee_id: int,
-    recognition_log_id: int,
+    recognition_log_id: int | None,
     captured_at: datetime | None = None,
 ) -> list[int]:
     """Tự động check-in nhân viên vào các cuộc họp đang hoạt động theo camera.

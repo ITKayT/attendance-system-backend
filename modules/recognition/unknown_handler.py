@@ -74,4 +74,5 @@ async def handle(
     return {
         "label": "unknown",
         "recognition_log_id": log_entry.id,
+        "log_saved": True,
     }

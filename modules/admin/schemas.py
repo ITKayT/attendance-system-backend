@@ -58,6 +58,7 @@ class RuntimeSettingsResponse(BaseModel):
     upsert_min_vecs: int
     dedup_threshold: float
     image_retention_days: int
+    recognition_log_cooldown_minutes: int
 
 
 class RuntimeSettingsUpdateRequest(BaseModel):
@@ -70,6 +71,7 @@ class RuntimeSettingsUpdateRequest(BaseModel):
     upsert_min_vecs: int | None = Field(default=None, ge=1)
     dedup_threshold: float | None = Field(default=None, ge=0, le=1)
     image_retention_days: int | None = Field(default=None, ge=1)
+    recognition_log_cooldown_minutes: int | None = Field(default=None, ge=0)
 
 
 class CleanupRunResponse(BaseModel):

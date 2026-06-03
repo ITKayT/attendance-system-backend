@@ -40,3 +40,4 @@ class RecognizeResponse(BaseModel):
     candidates: list[Candidate] | None = None
     auto_attendance: bool | None = None
     auto_meeting_checkins: list[int] | None = None
+    log_saved: bool | None = None

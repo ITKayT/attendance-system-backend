@@ -32,6 +32,7 @@ Public routes:
 - `POST /api/auth/refresh`
 - `POST /api/recognition`
 - `POST /api/recognition/confirm`
+- `GET /api/recognition-logs/recent-public`
 
 Deleted employees: `employees.status = "deleted"` is treated as removed. List, export, account, attendance, and meeting APIs exclude deleted employees. `POST /api/employees/{emp_id}/anonymize` is the only operation allowed to see an already deleted employee, so repeated calls are idempotent.
 
@@ -113,6 +114,7 @@ Deleted employees: `employees.status = "deleted"` is treated as removed. List, e
     "auto_meeting_checkins": [1, 3]
   }
   ```
+- Response includes `log_saved`; when the same employee has already been logged by the same camera within `recognition_log_cooldown_minutes`, no new log row is created and `recognition_log_id` is `null`.
 - **Common errors**:
   - `400`: File ảnh không hợp lệ hoặc bị từ chối bởi AI service.
   - `502`: AI service không hoạt động hoặc phản hồi lỗi từ server AI.
@@ -432,6 +434,40 @@ All routes in this section require any authenticated active user.
 
 ### `GET /api/dashboard/camera-status`
 - Role: `admin`.
+
+## Cameras
+
+### `GET /api/cameras`
+- Role: `admin`.
+- Lists cameras with `last_seen_at`.
+
+### `POST /api/cameras`
+- Role: `admin`.
+- Body:
+```json
+{
+  "location": "Lobby tablet",
+  "is_active": true
+}
+```
+
+### `PATCH /api/cameras/{camera_id}`
+- Role: `admin`.
+- Body:
+```json
+{
+  "location": "Main entrance"
+}
+```
+
+### `PATCH /api/cameras/{camera_id}/status`
+- Role: `admin`.
+- Body:
+```json
+{
+  "is_active": false
+}
+```
 
 ## Export
 
@@ -763,14 +799,22 @@ Workflow alignment:
 ### `GET /api/recognition-logs`
 - Roles: `admin`, `reviewer`.
 - Query:
-  - `date`: optional date. Filters logs for one day.
+  - `date_from`: optional date. Filters logs from this day.
+  - `date_to`: optional date. Filters logs through this day.
   - `camera_id`: optional integer.
   - `employee_id`: optional integer.
   - `result_label`: optional, e.g. `sure`, `review`, `unknown`.
   - `final_label`: optional, e.g. `confirmed`, `rejected`.
   - `limit`: default `100`, min `1`, max `500`.
-- This endpoint does not currently accept `date_from` or `date_to`; use `GET /api/employees/{emp_id}/recognition-logs` for employee history by date range.
 - Logs linked to deleted employees are excluded from list/export APIs.
+
+### `GET /api/recognition-logs/recent-public`
+- Public.
+- Intended for tablet recent-log display.
+- Query:
+  - `camera_id`: required integer. Only logs from this camera are returned.
+  - `limit`: default `20`, min `1`, max `100`.
+- Camera must exist and be active.
 
 ## Settings
 
@@ -788,7 +832,8 @@ Workflow alignment:
   "upsert_score_max": 0.6,
   "upsert_min_vecs": 5,
   "dedup_threshold": 0.4,
-  "image_retention_days": 7
+  "image_retention_days": 7,
+  "recognition_log_cooldown_minutes": 15
 }
 ```
 - Numeric threshold fields are validated by Pydantic.
@@ -821,6 +866,11 @@ Workflow alignment:
 ```text
 GET    /health
 POST   /api/auth/login
+POST   /api/auth/refresh
+GET    /api/cameras
+POST   /api/cameras
+PATCH  /api/cameras/{camera_id}
+PATCH  /api/cameras/{camera_id}/status
 POST   /api/recognition
 POST   /api/recognition/confirm
 GET    /api/me/profile
@@ -875,6 +925,7 @@ POST   /api/employees/{emp_id}/account
 PATCH  /api/users/{user_id}/password
 PATCH  /api/users/{user_id}/status
 GET    /api/recognition-logs
+GET    /api/recognition-logs/recent-public
 GET    /api/settings
 PATCH  /api/settings
 POST   /api/settings/reset

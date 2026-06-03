@@ -202,6 +202,7 @@ Ràng buộc:
   - `upsert_min_vecs`
   - `dedup_threshold`
   - `image_retention_days`
+  - `recognition_log_cooldown_minutes`
 
 ## Quan hệ
 

@@ -3,10 +3,14 @@ from datetime import date
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from modules.cameras import service as cameras_service
 from modules.employees import repository as employees_repository
 from modules.recognition_logs import repository
 from modules.admin.schemas import RecognitionLogItemResponse
 from storage.image_store import build_image_url
+
+ALLOWED_RESULT_LABELS = {"sure", "review", "unknown"}
+ALLOWED_FINAL_LABELS = {"confirmed", "rejected"}
 
 
 async def list_recognition_logs(
@@ -21,6 +25,12 @@ async def list_recognition_logs(
     limit: int = 100,
 ) -> list[RecognitionLogItemResponse]:
     """Lay danh sach recognition log theo cac bo loc de admin xem log tong quat hoac log trong ngay."""
+    _validate_filters(
+        date_from=date_from,
+        date_to=date_to,
+        result_label=result_label,
+        final_label=final_label,
+    )
     rows = await repository.list_recognition_logs(
         db=db,
         date_value=date_value,
@@ -33,6 +43,16 @@ async def list_recognition_logs(
         limit=limit,
     )
     return [_build_recognition_log_response(log_entry, employee_name) for log_entry, employee_name in rows]
+
+
+async def list_recent_public_recognition_logs(
+    db: AsyncSession,
+    camera_id: int,
+    limit: int = 20,
+) -> list[RecognitionLogItemResponse]:
+    """Lay recognition logs gan day cua mot camera cho man hinh tablet."""
+    await cameras_service.ensure_active_camera(db=db, camera_id=camera_id)
+    return await list_recognition_logs(db=db, camera_id=camera_id, limit=limit)
 
 
 async def list_employee_recognition_logs(
@@ -74,3 +94,19 @@ def _build_recognition_log_response(
         final_label=log_entry.final_label,
         resolved_at=log_entry.resolved_at,
     )
+
+
+def _validate_filters(
+    date_from: date | None,
+    date_to: date | None,
+    result_label: str | None,
+    final_label: str | None,
+) -> None:
+    if date_from and date_to and date_from > date_to:
+        raise HTTPException(status_code=400, detail="date_from phai truoc hoac bang date_to")
+    if result_label and result_label not in ALLOWED_RESULT_LABELS:
+        allowed = ", ".join(sorted(ALLOWED_RESULT_LABELS))
+        raise HTTPException(status_code=400, detail=f"result_label khong hop le. Cho phep: {allowed}")
+    if final_label and final_label not in ALLOWED_FINAL_LABELS:
+        allowed = ", ".join(sorted(ALLOWED_FINAL_LABELS))
+        raise HTTPException(status_code=400, detail=f"final_label khong hop le. Cho phep: {allowed}")

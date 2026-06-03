@@ -32,7 +32,15 @@ async def process_recognition(
     top = scores[0] if scores else None
 
     if top and top["score"] >= runtime_settings.sure_threshold and top["gap"] >= runtime_settings.gap_min:
-        return await sure_handler.handle(db, top, vector, face_quality, image_bytes, camera_id)
+        return await sure_handler.handle(
+            db,
+            top,
+            vector,
+            face_quality,
+            image_bytes,
+            camera_id,
+            cooldown_minutes=runtime_settings.recognition_log_cooldown_minutes,
+        )
 
     if top and top["score"] >= runtime_settings.review_low:
         return await review_handler.handle(
@@ -43,6 +51,7 @@ async def process_recognition(
             face_quality,
             image_bytes,
             camera_id,
+            cooldown_minutes=runtime_settings.recognition_log_cooldown_minutes,
         )
 
     top_score = top["score"] if top else None

@@ -1,5 +1,3 @@
-from typing import Optional
-
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,7 +13,7 @@ confirm_router = APIRouter()
 @recognize_router.post("/recognition", response_model=RecognizeResponse)
 async def recognize_face(
     image: UploadFile = File(...),
-    camera_id: Optional[int] = Form(None),
+    camera_id: str | None = Form(None),
     db: AsyncSession = Depends(get_db),
 ):
     try:

@@ -9,6 +9,7 @@ from infrastructure.database.models import Employee, FaceVector, RecognitionLog,
 from infrastructure.settings.runtime_settings import get_runtime_settings
 from infrastructure.vector_db.qdrant_client import upsert_vector
 from modules.attendance import service as attendance_service
+from modules.cameras import service as cameras_service
 from modules.meetings import service as meetings_service
 from modules.recognition.orchestrator import process_recognition
 from modules.recognition.runtime_store import temp_vectors
@@ -40,16 +41,20 @@ async def recognize_face(
     filename: str = "image.jpg",
     content_type: str = "image/jpeg",
 ) -> RecognizeResponse:
+    normalized_camera_id = _normalize_camera_id(camera_id)
+    if normalized_camera_id is not None:
+        await cameras_service.ensure_active_camera(db=db, camera_id=normalized_camera_id)
+
     result = await process_recognition(
         db=db,
         image_bytes=image_bytes,
-        camera_id=camera_id,
+        camera_id=normalized_camera_id,
         filename=filename,
         content_type=content_type,
     )
 
     if result["label"] == "no_face":
-        return RecognizeResponse(label="no_face")
+        return RecognizeResponse(label="no_face", log_saved=False)
 
     await db.commit()
 
@@ -106,12 +111,11 @@ async def recognize_face(
             logger.warning("Auto attendance that bai cho employee %s", emp_id, exc_info=True)
 
         # 3. Auto check-in meeting (nếu camera gắn với cuộc họp)
-        if camera_id is not None:
-            cam_id = int(camera_id) if isinstance(camera_id, str) else camera_id
+        if normalized_camera_id is not None:
             try:
                 auto_meeting_checkins = await meetings_service.auto_checkin_by_camera(
                     db=db,
-                    camera_id=cam_id,
+                    camera_id=normalized_camera_id,
                     employee_id=emp_id,
                     recognition_log_id=log_id,
                     captured_at=now,
@@ -134,6 +138,7 @@ async def recognize_face(
         candidates=result.get("candidates"),
         auto_attendance=auto_attendance,
         auto_meeting_checkins=auto_meeting_checkins,
+        log_saved=result.get("log_saved"),
     )
 
 
@@ -333,3 +338,12 @@ async def _handle_selective_upsert(
             "is_active": True,
         }
         upsert_vector(new_vec.id, vector, payload)
+
+
+def _normalize_camera_id(camera_id: int | str | None) -> int | None:
+    if camera_id in (None, ""):
+        return None
+    try:
+        return int(camera_id)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail="camera_id khong hop le") from exc

@@ -21,6 +21,7 @@ async def get_admin_settings(db: AsyncSession) -> RuntimeSettingsResponse:
         upsert_min_vecs=runtime.upsert_min_vecs,
         dedup_threshold=runtime.dedup_threshold,
         image_retention_days=runtime.image_retention_days,
+        recognition_log_cooldown_minutes=runtime.recognition_log_cooldown_minutes,
     )
 
 
@@ -49,6 +50,7 @@ async def reset_admin_settings(db: AsyncSession) -> RuntimeSettingsResponse:
         upsert_min_vecs=defaults.upsert_min_vecs,
         dedup_threshold=defaults.dedup_threshold,
         image_retention_days=defaults.image_retention_days,
+        recognition_log_cooldown_minutes=defaults.recognition_log_cooldown_minutes,
     )
 
 
