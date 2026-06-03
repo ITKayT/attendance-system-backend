@@ -114,6 +114,7 @@ async def recognize_face(
                     camera_id=cam_id,
                     employee_id=emp_id,
                     recognition_log_id=log_id,
+                    captured_at=now,
                 )
                 if not auto_meeting_checkins:
                     auto_meeting_checkins = None
@@ -162,9 +163,11 @@ async def confirm_recognition(
     face_quality = temp_entry["face_quality"] if temp_entry else None
 
     log_entry.resolved_at = func.now()
+    confirmed_employee_id: int | None = None
 
     if req.action == "sure_ok":
         log_entry.final_label = "confirmed"
+        confirmed_employee_id = log_entry.employee_id
         if vector:
             await _handle_selective_upsert(
                 db=db,
@@ -181,6 +184,7 @@ async def confirm_recognition(
             raise HTTPException(status_code=400, detail="action='sure_wrong_choose' yeu cau employee_id")
         log_entry.employee_id = req.employee_id
         log_entry.final_label = "confirmed"
+        confirmed_employee_id = req.employee_id
         if vector:
             await _handle_selective_upsert(
                 db=db,
@@ -197,6 +201,7 @@ async def confirm_recognition(
         log_entry.employee_id = None
         if vector:
             new_uq = UnknownQueue(
+                camera_id=log_entry.camera_id,
                 image_path=await copy_to_unknown_queue(log_entry.face_image_path),
                 vector=vector,
                 face_quality=face_quality,
@@ -206,6 +211,7 @@ async def confirm_recognition(
 
     elif req.action == "review_correct":
         log_entry.final_label = "confirmed"
+        confirmed_employee_id = log_entry.employee_id
         if vector:
             await _handle_selective_upsert(
                 db=db,
@@ -222,6 +228,7 @@ async def confirm_recognition(
             raise HTTPException(status_code=400, detail="action='review_choose' yeu cau employee_id")
         log_entry.employee_id = req.employee_id
         log_entry.final_label = "confirmed"
+        confirmed_employee_id = req.employee_id
         if vector:
             await _handle_selective_upsert(
                 db=db,
@@ -238,6 +245,7 @@ async def confirm_recognition(
         log_entry.employee_id = None
         if vector:
             new_uq = UnknownQueue(
+                camera_id=log_entry.camera_id,
                 image_path=await copy_to_unknown_queue(log_entry.face_image_path),
                 vector=vector,
                 face_quality=face_quality,
@@ -247,6 +255,34 @@ async def confirm_recognition(
 
     else:
         raise HTTPException(status_code=400, detail="Action khong hop le")
+
+    if confirmed_employee_id:
+        try:
+            await attendance_service.record_auto_attendance(
+                db=db,
+                employee_id=confirmed_employee_id,
+                recognition_log_id=log_entry.id,
+                captured_at=log_entry.captured_at,
+            )
+        except Exception:
+            logger.warning("Confirmed attendance sync failed for employee %s", confirmed_employee_id, exc_info=True)
+
+        if log_entry.camera_id is not None:
+            try:
+                await meetings_service.auto_checkin_by_camera(
+                    db=db,
+                    camera_id=log_entry.camera_id,
+                    employee_id=confirmed_employee_id,
+                    recognition_log_id=log_entry.id,
+                    captured_at=log_entry.captured_at,
+                )
+            except Exception:
+                logger.warning(
+                    "Confirmed meeting check-in failed for employee %s, camera %s",
+                    confirmed_employee_id,
+                    log_entry.camera_id,
+                    exc_info=True,
+                )
 
     await db.commit()
 

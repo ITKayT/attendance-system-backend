@@ -164,6 +164,7 @@ Ràng buộc:
 | Cột | Kiểu | Ghi chú |
 |---|---|---|
 | `id` | Integer PK | autoincrement |
+| `camera_id` | Integer FK | → `cameras.id`, nullable |
 | `image_path` | Text | ảnh đại diện hiện tại, luôn khớp với `vector` |
 | `vector` | ARRAY(Float) | vector 512-d |
 | `face_quality` | Float | nullable, điểm chất lượng ảnh mặt để chọn ảnh tốt hơn |
@@ -209,6 +210,7 @@ users 1--1 employees
 users 1--N employees (created_by)
 cameras 1--N recognition_logs
 cameras 1--N meetings
+cameras 1--N unknown_queue
 employees 1--N face_vectors
 employees 1--N recognition_logs
 employees 1--N meeting_participants

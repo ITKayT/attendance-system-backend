@@ -11,7 +11,12 @@ from modules.me.schemas import (
     MyRecognitionLogItemResponse,
     SelfActionResponse,
 )
-from modules.meetings.schemas import MeetingActionResponse, MeetingCheckinRequest, MeetingCheckoutRequest
+from modules.meetings.schemas import (
+    MeetingAbsenceRequest,
+    MeetingActionResponse,
+    MeetingCheckinRequest,
+    MeetingCheckoutRequest,
+)
 from modules.meetings import service as meetings_service
 
 router = APIRouter()
@@ -99,6 +104,25 @@ async def my_meeting_checkout(
         raise HTTPException(status_code=400, detail="Tai khoan chua gan voi nhan vien")
     note = payload.note if payload else None
     return await meetings_service.checkout_participant(
+        db=db,
+        meeting_id=meeting_id,
+        employee_id=current_user.employee_id,
+        note=note,
+    )
+
+
+@router.post("/meetings/{meeting_id}/absence-request", response_model=MeetingActionResponse)
+async def my_meeting_absence_request(
+    meeting_id: int,
+    payload: MeetingAbsenceRequest | None = None,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Nhân viên tự xin vắng mặt có phép trước cuộc họp."""
+    if not current_user.employee_id:
+        raise HTTPException(status_code=400, detail="Tai khoan chua gan voi nhan vien")
+    note = payload.note if payload else None
+    return await meetings_service.request_absence(
         db=db,
         meeting_id=meeting_id,
         employee_id=current_user.employee_id,

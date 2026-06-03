@@ -12,6 +12,7 @@ class UnknownQueue(Base):
     __tablename__ = "unknown_queue"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
+    camera_id = Column(Integer, ForeignKey("cameras.id"), nullable=True)
     image_path = Column(Text, nullable=False)
     vector = Column(ARRAY(Float), nullable=False)
     face_quality = Column(Float, nullable=True)

@@ -9,6 +9,7 @@ from storage.image_store import copy_to_unknown_queue, save_recognition_log_imag
 
 
 def cosine_similarity(v1: list[float], v2: list[float]) -> float:
+    """Tính độ tương đồng cosine giữa hai vector khuôn mặt."""
     a = np.array(v1)
     b = np.array(v2)
     return float(np.dot(a, b) / (np.linalg.norm(a) * np.linalg.norm(b)))
@@ -23,6 +24,7 @@ async def handle(
     top_score: float | None,
     dedup_threshold: float,
 ) -> dict[str, Any]:
+    """Xử lý khuôn mặt unknown, lưu queue kèm camera để đối chiếu meeting sau này."""
     recognition_log_path = await save_recognition_log_image(image_bytes)
     effective_face_quality = face_quality if face_quality is not None else 0.0
 
@@ -52,6 +54,7 @@ async def handle(
     else:
         db.add(
             UnknownQueue(
+                camera_id=camera_id,
                 image_path=await copy_to_unknown_queue(recognition_log_path),
                 vector=vector,
                 face_quality=effective_face_quality,

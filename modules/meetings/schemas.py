@@ -19,6 +19,7 @@ class MeetingCreateRequest(BaseModel):
     scheduled_end: datetime | None = None
     location: str | None = None
     camera_id: int | None = None
+    employee_ids: list[int] = Field(default_factory=list)
 
 
 class MeetingUpdateRequest(BaseModel):
@@ -59,6 +60,12 @@ class MeetingCheckinRequest(BaseModel):
 
 class MeetingCheckoutRequest(BaseModel):
     """Schema yeu cau check-out cuoc hop (self-service)."""
+
+    note: str | None = None
+
+
+class MeetingAbsenceRequest(BaseModel):
+    """Schema yeu cau vang mat co phep truoc cuoc hop."""
 
     note: str | None = None
 
@@ -108,6 +115,7 @@ class MeetingAttendanceResponse(BaseModel):
     meeting_id: int
     total_participants: int
     present_count: int
+    late_count: int
     absent_count: int
     excused_count: int
     invited_count: int

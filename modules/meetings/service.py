@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,6 +17,7 @@ from modules.meetings.schemas import (
 
 ALLOWED_STATUSES = {"scheduled", "in_progress", "completed", "cancelled"}
 CHECKIN_ALLOWED_STATUSES = {"scheduled", "in_progress"}
+ABSENCE_REQUEST_MIN_NOTICE = timedelta(minutes=30)
 
 
 async def list_meetings(
@@ -66,6 +67,9 @@ async def create_meeting(
     _validate_schedule(payload.scheduled_start, payload.scheduled_end)
     if payload.camera_id is not None:
         await _ensure_camera_exists(db=db, camera_id=payload.camera_id)
+    clean_employee_ids = sorted({emp_id for emp_id in payload.employee_ids if emp_id is not None})
+    if clean_employee_ids:
+        await _ensure_employees_exist(db=db, employee_ids=clean_employee_ids)
 
     meeting = await repository.create_meeting_record(
         db=db,
@@ -77,9 +81,23 @@ async def create_meeting(
         camera_id=payload.camera_id,
         created_by=current_user.id,
     )
+    if clean_employee_ids:
+        await repository.create_meeting_participants(
+            db=db,
+            meeting_id=meeting.id,
+            employee_ids=clean_employee_ids,
+        )
+        await _notify_meeting_participants(
+            db=db,
+            employee_ids=clean_employee_ids,
+            title="Meeting invitation",
+            message=f"You are invited to meeting: {meeting.title}",
+            data={"meeting_id": meeting.id, "type": "meeting_invitation"},
+        )
     await db.commit()
     await db.refresh(meeting)
-    return _build_meeting_detail_response(meeting=meeting, participants=[])
+    participants = await _list_participants(db=db, meeting_id=meeting.id)
+    return _build_meeting_detail_response(meeting=meeting, participants=participants)
 
 
 async def update_meeting(
@@ -136,10 +154,7 @@ async def add_participants(
     if not clean_ids:
         raise HTTPException(status_code=400, detail="Danh sach nguoi tham gia dang rong")
 
-    existing_ids = await repository.list_existing_employee_ids(db=db, employee_ids=clean_ids)
-    missing_ids = [emp_id for emp_id in clean_ids if emp_id not in existing_ids]
-    if missing_ids:
-        raise HTTPException(status_code=400, detail="Co nhan vien khong ton tai")
+    await _ensure_employees_exist(db=db, employee_ids=clean_ids)
 
     created_ids = []
     for emp_id in clean_ids:
@@ -150,6 +165,14 @@ async def add_participants(
 
     if created_ids:
         await repository.create_meeting_participants(db=db, meeting_id=meeting_id, employee_ids=created_ids)
+        meeting = await _get_meeting_or_404(db=db, meeting_id=meeting_id)
+        await _notify_meeting_participants(
+            db=db,
+            employee_ids=created_ids,
+            title="Meeting invitation",
+            message=f"You are invited to meeting: {meeting.title}",
+            data={"meeting_id": meeting.id, "type": "meeting_invitation"},
+        )
         await db.commit()
 
     return MeetingActionResponse(success=True, message="Da cap nhat danh sach tham gia")
@@ -175,6 +198,7 @@ async def get_meeting_attendance(
 
     total = len(participants)
     present_count = sum(1 for item in participants if item.status == "present")
+    late_count = sum(1 for item in participants if item.status == "late")
     absent_count = sum(1 for item in participants if item.status == "absent")
     excused_count = sum(1 for item in participants if item.status == "excused")
     invited_count = sum(1 for item in participants if item.status == "invited")
@@ -183,6 +207,7 @@ async def get_meeting_attendance(
         meeting_id=meeting_id,
         total_participants=total,
         present_count=present_count,
+        late_count=late_count,
         absent_count=absent_count,
         excused_count=excused_count,
         invited_count=invited_count,
@@ -213,22 +238,29 @@ async def checkin_participant(
             status_code=400,
             detail="Nhan vien da check-in truoc do",
         )
+    if participant.status == "excused":
+        raise HTTPException(
+            status_code=400,
+            detail="Nhan vien da xin vang mat co phep",
+        )
 
     now = datetime.now(tz=timezone.utc)
+    checkin_status = _derive_meeting_attendance_status(meeting=meeting, captured_at=now)
     await repository.update_participant_checkin(
         db=db,
         participant=participant,
         check_in_time=now,
         note=note,
+        status=checkin_status,
     )
 
     # Tự chuyển meeting sang in_progress khi có check-in đầu tiên
-    if meeting.status == "scheduled":
+    if meeting.status == "scheduled" and checkin_status != "absent":
         meeting.status = "in_progress"
         meeting.actual_start = now
 
     await db.commit()
-    return MeetingActionResponse(success=True, message="Check-in thanh cong")
+    return MeetingActionResponse(success=True, message=_build_checkin_message(meeting.title, checkin_status))
 
 
 async def checkout_participant(
@@ -280,12 +312,14 @@ async def auto_checkin_by_camera(
     camera_id: int,
     employee_id: int,
     recognition_log_id: int,
+    captured_at: datetime | None = None,
 ) -> list[int]:
     """Tự động check-in nhân viên vào các cuộc họp đang hoạt động theo camera.
 
     Trả về danh sách meeting_id đã được check-in thành công.
     """
-    meetings = await repository.list_active_meetings_by_camera(db=db, camera_id=camera_id)
+    now = captured_at or datetime.now(tz=timezone.utc)
+    meetings = await repository.list_active_meetings_by_camera(db=db, camera_id=camera_id, captured_at=now)
     checked_in_meeting_ids: list[int] = []
 
     for meeting in meetings:
@@ -294,23 +328,113 @@ async def auto_checkin_by_camera(
         )
         if not participant or participant.check_in_time is not None:
             continue
+        if participant.status == "excused":
+            continue
 
-        now = datetime.now(tz=timezone.utc)
+        checkin_status = _derive_meeting_attendance_status(meeting=meeting, captured_at=now)
         await repository.update_participant_checkin(
             db=db,
             participant=participant,
             check_in_time=now,
             check_in_log_id=recognition_log_id,
+            status=checkin_status,
         )
 
         # Tự chuyển meeting sang in_progress khi có check-in đầu tiên
-        if meeting.status == "scheduled":
+        if meeting.status == "scheduled" and checkin_status != "absent":
             meeting.status = "in_progress"
             meeting.actual_start = now
 
         checked_in_meeting_ids.append(meeting.id)
 
     return checked_in_meeting_ids
+
+
+async def request_absence(
+    db: AsyncSession,
+    meeting_id: int,
+    employee_id: int,
+    note: str | None = None,
+) -> MeetingActionResponse:
+    """Ghi nhận xin vắng mặt có phép trước cuộc họp cho một participant."""
+    meeting = await _get_meeting_or_404(db=db, meeting_id=meeting_id)
+    participant = await repository.get_meeting_participant(
+        db=db,
+        meeting_id=meeting_id,
+        employee_id=employee_id,
+    )
+    if not participant:
+        raise HTTPException(status_code=404, detail="Nhan vien khong nam trong danh sach tham gia cuoc hop nay")
+    if participant.check_in_time is not None:
+        raise HTTPException(status_code=400, detail="Nhan vien da check-in, khong the xin vang mat")
+
+    now = datetime.now(tz=timezone.utc)
+    deadline = _as_aware_utc(meeting.scheduled_start) - ABSENCE_REQUEST_MIN_NOTICE
+    if now > deadline:
+        raise HTTPException(status_code=400, detail="Chi duoc xin vang mat truoc gio bat dau it nhat 30 phut")
+
+    await repository.update_participant_status(
+        db=db,
+        participant=participant,
+        status="excused",
+        note=note,
+    )
+    await db.commit()
+    return MeetingActionResponse(success=True, message="Da ghi nhan vang mat co phep")
+
+
+async def complete_meeting(db: AsyncSession, meeting_id: int) -> MeetingActionResponse:
+    """Kết thúc meeting và đánh dấu người chưa check-in là absent."""
+    meeting = await _get_meeting_or_404(db=db, meeting_id=meeting_id)
+    if meeting.status == "cancelled":
+        raise HTTPException(status_code=400, detail="Cuoc hop da bi huy")
+
+    now = datetime.now(tz=timezone.utc)
+    if meeting.scheduled_end is not None and now < _as_aware_utc(meeting.scheduled_end):
+        raise HTTPException(status_code=400, detail="Chua den gio ket thuc cuoc hop")
+
+    meeting.status = "completed"
+    meeting.actual_end = now
+    affected = await repository.mark_unchecked_participants_absent(db=db, meeting_id=meeting_id)
+    await db.commit()
+    return MeetingActionResponse(success=True, message=f"Da ket thuc cuoc hop, danh dau {affected} nguoi vang mat")
+
+
+async def apply_unknown_assignment_to_meetings(
+    db: AsyncSession,
+    employee_id: int,
+    first_seen_at: datetime,
+    camera_id: int | None = None,
+) -> list[int]:
+    """Cập nhật attendance meeting khi unknown queue được gán cho employee."""
+    seen_at = _as_aware_utc(first_seen_at)
+    meetings = await repository.list_candidate_meetings_for_employee_seen_at(
+        db=db,
+        employee_id=employee_id,
+        seen_at=seen_at,
+        camera_id=camera_id,
+    )
+    updated_meeting_ids: list[int] = []
+    for meeting in meetings:
+        participant = await repository.get_meeting_participant(
+            db=db,
+            meeting_id=meeting.id,
+            employee_id=employee_id,
+        )
+        if not participant or participant.check_in_time is not None or participant.status == "excused":
+            continue
+        status = _derive_meeting_attendance_status(meeting=meeting, captured_at=seen_at)
+        await repository.update_participant_checkin(
+            db=db,
+            participant=participant,
+            check_in_time=seen_at,
+            status=status,
+        )
+        if meeting.status == "scheduled" and status != "absent":
+            meeting.status = "in_progress"
+            meeting.actual_start = seen_at
+        updated_meeting_ids.append(meeting.id)
+    return updated_meeting_ids
 
 
 def _build_meeting_detail_response(
@@ -384,6 +508,62 @@ async def _ensure_camera_exists(db: AsyncSession, camera_id: int) -> None:
         raise HTTPException(status_code=400, detail="Khong tim thay camera")
 
 
+async def _ensure_employees_exist(db: AsyncSession, employee_ids: list[int]) -> None:
+    """Kiểm tra toàn bộ employee_id còn tồn tại và chưa bị deleted."""
+    existing_ids = await repository.list_existing_employee_ids(db=db, employee_ids=employee_ids)
+    missing_ids = [emp_id for emp_id in employee_ids if emp_id not in existing_ids]
+    if missing_ids:
+        raise HTTPException(status_code=400, detail="Co nhan vien khong ton tai")
+
+
+async def _notify_meeting_participants(
+    db: AsyncSession,
+    employee_ids: list[int],
+    title: str,
+    message: str,
+    data: dict,
+) -> None:
+    """Tạo notification mời họp cho các employee có tài khoản liên kết."""
+    users = await repository.list_users_by_employee_ids(db=db, employee_ids=employee_ids)
+    user_ids = [user.id for user in users]
+    if not user_ids:
+        return
+    await repository.create_notifications(
+        db=db,
+        user_ids=user_ids,
+        type_="meeting",
+        title=title,
+        message=message,
+        data=data,
+    )
+
+
 def _validate_schedule(start_at, end_at) -> None:
     if end_at and start_at and end_at < start_at:
         raise HTTPException(status_code=400, detail="Thoi gian ket thuc phai sau thoi gian bat dau")
+
+
+def _derive_meeting_attendance_status(meeting: Meeting, captured_at: datetime) -> str:
+    """Suy luận status meeting attendance từ thời điểm check-in/capture."""
+    captured_at = _as_aware_utc(captured_at)
+    start_at = _as_aware_utc(meeting.scheduled_start)
+    end_at = _as_aware_utc(meeting.scheduled_end) if meeting.scheduled_end else None
+    if captured_at < start_at:
+        return "present"
+    if end_at is not None and captured_at > end_at:
+        return "absent"
+    return "late"
+
+
+def _build_checkin_message(meeting_title: str, status: str) -> str:
+    """Tạo message ngắn để FE hiển thị popup sau khi check-in."""
+    if status == "absent":
+        return f"The meeting {meeting_title} ended"
+    return f"Attendance check {meeting_title}"
+
+
+def _as_aware_utc(value: datetime) -> datetime:
+    """Chuẩn hóa datetime sang timezone UTC để so sánh an toàn."""
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)

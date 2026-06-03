@@ -18,6 +18,14 @@
   - `meetings/repository.py`: thêm `list_active_meetings_by_camera()`.
   - `recognition/schemas.py`: thêm `auto_attendance` và `auto_meeting_checkins` vào `RecognizeResponse`.
   - API docs và PROGRESS đã cập nhật.
+- **Cập nhật workflow meeting theo sơ đồ mới** (hoàn thành):
+  - `POST /api/meetings` nhận thêm `employee_ids` để tạo meeting kèm participant list.
+  - Tạo/thêm participant sinh in-app notification cho user có `employee_id` tương ứng.
+  - Thêm `POST /api/me/meetings/{id}/absence-request`: chỉ cho xin vắng trước `scheduled_start` ít nhất 30 phút, status `excused`.
+  - Meeting check-in/camera recognition tự suy luận status: trong 30 phút trước start là `present`, từ start đến end là `late`, sau end là `absent`.
+  - Thêm `POST /api/meetings/{id}/complete`: chuyển meeting sang `completed`, ghi `actual_end`, mark participant còn `invited` thành `absent`.
+  - Unknown queue lưu thêm `camera_id`; khi assign vào employee có sẵn sẽ dùng `first_seen_at` + `camera_id` để cập nhật meeting attendance nếu employee nằm trong meeting list.
+  - Migration mới: `20260602_b7c8d9e0f1a2_add_camera_id_to_unknown_queue.py`.
 
 ## Quyết định quan trọng
 - Trạng thái điểm danh suy luận từ `recognition_logs.final_label = confirmed`.
@@ -34,6 +42,7 @@
   - Không cần manual confirm — confirm endpoint sẽ trả "log da duoc xu ly"
 - **Auto-actions dùng try/except best-effort**: nếu auto-upsert/attendance/meeting check-in lỗi, recognition vẫn trả kết quả bình thường, chỉ log warning.
 - **Viết lại tài liệu API điểm danh**: Cập nhật lại toàn bộ API liên quan đến điểm danh hàng ngày, điểm danh cuộc họp, tích hợp nhận diện tự động và bổ sung các lưu ý quan trọng về cách tính toán giờ làm việc động và cơ chế tự động đồng bộ hóa.
+- **Meeting workflow hiện chỉ gửi in-app notification**: chưa implement email thật vì project chưa có SMTP/email service.
 
 ## Vấn đề tồn đọng
 - Chưa có job nền tổng hợp điểm danh hằng ngày (cần scheduler riêng).

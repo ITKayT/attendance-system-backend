@@ -1,9 +1,12 @@
 from datetime import date, datetime, time, timedelta
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from infrastructure.database.models import Camera, Employee, Meeting, MeetingParticipant
+from infrastructure.database.models import Camera, Employee, Meeting, MeetingParticipant, Notification, User
+
+EARLY_CHECKIN_WINDOW = timedelta(minutes=30)
+POST_END_MATCH_WINDOW = timedelta(days=1)
 
 
 async def get_meeting_record(db: AsyncSession, meeting_id: int) -> Meeting | None:
@@ -138,6 +141,18 @@ async def list_existing_employee_ids(
     return {row[0] for row in result.all()}
 
 
+async def list_users_by_employee_ids(db: AsyncSession, employee_ids: list[int]) -> list[User]:
+    """Lấy danh sách user đang hoạt động theo danh sách employee_id."""
+    if not employee_ids:
+        return []
+    query = select(User).where(
+        User.employee_id.in_(employee_ids),
+        User.is_active == True,
+    )
+    result = await db.execute(query)
+    return list(result.scalars().all())
+
+
 async def get_camera_record(db: AsyncSession, camera_id: int) -> Camera | None:
     query = select(Camera).where(Camera.id == camera_id)
     result = await db.execute(query)
@@ -150,11 +165,26 @@ async def update_participant_checkin(
     check_in_time: datetime,
     check_in_log_id: int | None = None,
     note: str | None = None,
+    status: str = "present",
 ) -> MeetingParticipant:
     """Cập nhật check-in cho người tham gia cuộc họp."""
-    participant.status = "present"
+    participant.status = status
     participant.check_in_time = check_in_time
     participant.check_in_log_id = check_in_log_id
+    if note is not None:
+        participant.note = note
+    await db.flush()
+    return participant
+
+
+async def update_participant_status(
+    db: AsyncSession,
+    participant: MeetingParticipant,
+    status: str,
+    note: str | None = None,
+) -> MeetingParticipant:
+    """Cập nhật trạng thái participant mà không ghi nhận thời điểm check-in."""
+    participant.status = status
     if note is not None:
         participant.note = note
     await db.flush()
@@ -180,14 +210,81 @@ async def update_participant_checkout(
 async def list_active_meetings_by_camera(
     db: AsyncSession,
     camera_id: int,
+    captured_at: datetime,
 ) -> list[Meeting]:
     """Lấy danh sách cuộc họp đang hoạt động (scheduled/in_progress) theo camera."""
     query = select(Meeting).where(
         Meeting.camera_id == camera_id,
         Meeting.status.in_(["scheduled", "in_progress"]),
+        Meeting.scheduled_start <= captured_at + EARLY_CHECKIN_WINDOW,
+        Meeting.scheduled_end.is_not(None),
+        Meeting.scheduled_end >= captured_at - POST_END_MATCH_WINDOW,
     )
     result = await db.execute(query)
     return list(result.scalars().all())
+
+
+async def list_candidate_meetings_for_employee_seen_at(
+    db: AsyncSession,
+    employee_id: int,
+    seen_at: datetime,
+    camera_id: int | None = None,
+) -> list[Meeting]:
+    """Tìm các meeting có employee trong danh sách theo thời điểm unknown first_seen_at."""
+    query = (
+        select(Meeting)
+        .join(MeetingParticipant, MeetingParticipant.meeting_id == Meeting.id)
+        .where(
+            MeetingParticipant.employee_id == employee_id,
+            Meeting.status.in_(["scheduled", "in_progress", "completed"]),
+            Meeting.scheduled_start <= seen_at + EARLY_CHECKIN_WINDOW,
+            Meeting.scheduled_end.is_not(None),
+            Meeting.scheduled_end >= seen_at - POST_END_MATCH_WINDOW,
+        )
+    )
+    if camera_id is not None:
+        query = query.where(Meeting.camera_id == camera_id)
+    result = await db.execute(query)
+    return list(result.scalars().all())
+
+
+async def mark_unchecked_participants_absent(
+    db: AsyncSession,
+    meeting_id: int,
+) -> int:
+    """Đánh dấu các participant chưa check-in của meeting là absent."""
+    result = await db.execute(
+        update(MeetingParticipant)
+        .where(
+            MeetingParticipant.meeting_id == meeting_id,
+            MeetingParticipant.check_in_time.is_(None),
+            MeetingParticipant.status == "invited",
+        )
+        .values(status="absent")
+    )
+    return int(result.rowcount or 0)
+
+
+async def create_notifications(
+    db: AsyncSession,
+    user_ids: list[int],
+    type_: str,
+    title: str,
+    message: str | None,
+    data: dict | None = None,
+) -> None:
+    """Tạo notification nội bộ cho danh sách user."""
+    for user_id in user_ids:
+        db.add(
+            Notification(
+                user_id=user_id,
+                type=type_,
+                title=title,
+                message=message,
+                data=data,
+            )
+        )
+    await db.flush()
 
 
 def _build_day_range(target_date: date) -> tuple[datetime, datetime]:

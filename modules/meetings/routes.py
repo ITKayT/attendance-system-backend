@@ -67,6 +67,16 @@ async def cancel_meeting(
     return await service.cancel_meeting(db=db, meeting_id=meeting_id)
 
 
+@router.post("/meetings/{meeting_id}/complete", response_model=MeetingActionResponse)
+async def complete_meeting(
+    meeting_id: int,
+    db: AsyncSession = Depends(get_db),
+    _current_user=Depends(require_roles("admin")),
+):
+    """Admin kết thúc meeting và finalize trạng thái absent."""
+    return await service.complete_meeting(db=db, meeting_id=meeting_id)
+
+
 @router.post("/meetings/{meeting_id}/participants", response_model=MeetingActionResponse)
 async def add_meeting_participants(
     meeting_id: int,

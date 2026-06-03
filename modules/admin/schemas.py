@@ -15,6 +15,7 @@ class UnknownQueueItemResponse(BaseModel):
     """Schema hien thi mot phan tu trong hang doi khuon mat chua nhan ra."""
 
     id: int
+    camera_id: int | None = None
     image_path: str
     image_url: str | None = None
     attempt_count: int

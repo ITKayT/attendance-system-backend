@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from modules.admin.schemas import UnknownQueueItemResponse
 from modules.employees import support as employee_support
 from modules.employees import repository as employees_repository
+from modules.meetings import service as meetings_service
 from modules.unknown_queue import repository
 from storage.image_store import build_image_url, copy_to_avatar
 
@@ -16,6 +17,7 @@ async def list_unknown_queue(db: AsyncSession) -> list[UnknownQueueItemResponse]
     return [
         UnknownQueueItemResponse(
             id=record.id,
+            camera_id=record.camera_id,
             image_path=record.image_path,
             image_url=build_image_url(record.image_path),
             attempt_count=record.attempt_count,
@@ -113,6 +115,12 @@ async def assign_unknown_queue(
         quality_score=unknown_record.face_quality,
     )
     unknown_record.resolved_at = func.now()
+    await meetings_service.apply_unknown_assignment_to_meetings(
+        db=db,
+        employee_id=employee_id,
+        first_seen_at=unknown_record.first_seen_at,
+        camera_id=unknown_record.camera_id,
+    )
     await db.commit()
     return True
 

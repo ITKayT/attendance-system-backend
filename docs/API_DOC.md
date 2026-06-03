@@ -214,6 +214,21 @@ All routes in this section require any authenticated active user.
   - **Tự chuyển trạng thái cuộc họp**: Khi lượt check-in đầu tiên của cuộc họp được ghi nhận thành công, trạng thái cuộc họp sẽ tự động chuyển từ `scheduled` sang `in_progress` và cập nhật thời gian bắt đầu thực tế `actual_start` thành thời gian hiện tại.
   - **Điều kiện check-in**: Cuộc họp phải ở trạng thái cho phép check-in (`scheduled` hoặc `in_progress`). Nhân viên phải nằm trong danh sách người tham gia cuộc họp đó và chưa từng check-in trước đó.
 
+### `POST /api/me/meetings/{meeting_id}/absence-request`
+- **Roles**: `admin`, `reviewer`, `employee`
+- **Description**: Self-service request to be absent from a meeting. The participant status becomes `excused`.
+- **Request Body** (optional JSON):
+  ```json
+  {
+    "note": "Cannot attend"
+  }
+  ```
+- **Rules**:
+  - The account must be linked to an employee.
+  - The employee must be in the meeting participant list.
+  - The request must be submitted at least 30 minutes before `scheduled_start`.
+  - The employee must not have checked in before.
+
 ### `POST /api/me/meetings/{meeting_id}/checkout`
 - **Roles**: `admin`, `reviewer`, `employee`
 - **Description**: Nhân viên thực hiện tự check-out (self-service) ra khỏi cuộc họp.
@@ -472,6 +487,14 @@ These routes are CSV export aliases/services. `POST /api/attendance/export` also
 
 Admin meeting APIs manage meeting metadata and participant lists. User self-service check-in/check-out is under `/api/me/meetings/{meeting_id}/...`.
 
+Workflow alignment:
+- `POST /api/meetings` can create the meeting and initial participant list in one request via `employee_ids`.
+- Meeting invitation creates in-app notifications for linked employee users. Email sending is not implemented because the project has no SMTP/email infrastructure yet.
+- Meeting attendance status is derived from check-in/capture time: within 30 minutes before `scheduled_start` => `present`, between `scheduled_start` and `scheduled_end` => `late`, after `scheduled_end` => `absent`.
+- `POST /api/me/meetings/{meeting_id}/absence-request` marks the participant `excused` only when requested at least 30 minutes before `scheduled_start`.
+- `POST /api/meetings/{meeting_id}/complete` marks unchecked `invited` participants as `absent` after the meeting end.
+- Assigning an item from unknown queue to an existing employee re-applies meeting attendance using the queue `first_seen_at` and `camera_id` when the employee is in the meeting list.
+
 ### Hướng dẫn & Lưu ý quan trọng về Điểm danh Cuộc họp (Meeting Attendance Key Notes)
 
 > [!IMPORTANT]
@@ -499,7 +522,8 @@ Admin meeting APIs manage meeting metadata and participant lists. User self-serv
     "scheduled_start": "2026-05-26T09:00:00Z",
     "scheduled_end": "2026-05-26T10:00:00Z",
     "location": "Room A",
-    "camera_id": 1
+    "camera_id": 1,
+    "employee_ids": [1, 2, 3]
   }
   ```
 - **Response**: `MeetingDetailResponse`
@@ -542,6 +566,11 @@ Admin meeting APIs manage meeting metadata and participant lists. User self-serv
 - **Description**: Hủy cuộc họp. Hệ thống không xóa vật lý bản ghi mà chuyển trạng thái cuộc họp sang `cancelled`.
 - **Response**: `MeetingActionResponse`
 
+### `POST /api/meetings/{meeting_id}/complete`
+- **Role**: `admin`
+- **Description**: Kết thúc cuộc họp. Nếu đã qua `scheduled_end`, hệ thống chuyển meeting sang `completed`, gán `actual_end`, và đánh dấu các participant chưa check-in (`invited`) thành `absent`.
+- **Response**: `MeetingActionResponse`
+
 ### `POST /api/meetings/{meeting_id}/participants`
 - **Role**: `admin`
 - **Description**: Thêm danh sách nhân viên tham gia cuộc họp.
@@ -568,6 +597,7 @@ Admin meeting APIs manage meeting metadata and participant lists. User self-serv
     "meeting_id": 1,
     "total_participants": 3,
     "present_count": 2,
+    "late_count": 0,
     "absent_count": 0,
     "excused_count": 0,
     "invited_count": 1,
@@ -602,6 +632,7 @@ Admin meeting APIs manage meeting metadata and participant lists. User self-serv
 
 ### `GET /api/unknown-queue`
 - Roles: `admin`, `reviewer`.
+- Response items include `camera_id` when the unknown face came from a camera.
 
 ### `POST /api/unknown-queue/{queue_id}/assign`
 - Roles: `admin`, `reviewer`.
@@ -612,6 +643,7 @@ Admin meeting APIs manage meeting metadata and participant lists. User self-serv
 }
 ```
 - Deleted employees are rejected.
+- After assignment, if the employee is in a meeting linked to the queue `camera_id` and `first_seen_at` is within the supported meeting attendance window, meeting attendance is updated using that first seen time.
 
 ### `POST /api/unknown-queue/{queue_id}/create`
 - Roles: `admin`, `reviewer`.
@@ -796,6 +828,7 @@ PATCH  /api/me/password
 GET    /api/me/recognition-logs/today
 GET    /api/me/attendance
 POST   /api/me/meetings/{meeting_id}/checkin
+POST   /api/me/meetings/{meeting_id}/absence-request
 POST   /api/me/meetings/{meeting_id}/checkout
 GET    /api/me/notifications
 GET    /api/me/notifications/unread-count
@@ -818,6 +851,7 @@ GET    /api/meetings
 GET    /api/meetings/{meeting_id}
 PATCH  /api/meetings/{meeting_id}
 DELETE /api/meetings/{meeting_id}
+POST   /api/meetings/{meeting_id}/complete
 POST   /api/meetings/{meeting_id}/participants
 DELETE /api/meetings/{meeting_id}/participants/{emp_id}
 GET    /api/meetings/{meeting_id}/attendance

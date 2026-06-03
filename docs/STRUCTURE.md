@@ -142,7 +142,7 @@ Attendance System/
   - `modules.auth.routes` tại `/api/auth/*`
   - `modules.attendance.routes` tại `/api/attendance/*` và `/api/me/attendance`
   - `modules.recognition.routes` tại `/api/recognition` và `/api/recognition/confirm`
-  - `modules.me.routes` tại `/api/me/*` (bao gồm self-service meeting check-in/check-out)
+  - `modules.me.routes` tại `/api/me/*` (bao gồm self-service meeting check-in/check-out/absence-request)
   - `modules.notifications.routes` tại `/api/me/notifications/*`
   - `modules.meetings.routes` tại `/api/meetings/*`
   - `modules.unknown_queue.routes` tại `/api/unknown-queue/*`
@@ -162,7 +162,7 @@ Các route domain hiện gọi trực tiếp service domain:
 - `modules.auth.routes` xử lý login
 - `modules.attendance.routes` gọi `modules.attendance.service`
 - `modules.recognition.routes` gọi `modules.recognition.service`
-- `modules.me.routes` gọi `modules.me.service` và `modules.meetings.service` (meeting check-in/check-out)
+- `modules.me.routes` gọi `modules.me.service` và `modules.meetings.service` (meeting check-in/check-out/absence-request)
 - `modules.notifications.routes` gọi `modules.notifications.service`
 - `modules.meetings.routes` gọi `modules.meetings.service`
 - `modules.employees.routes` gọi `modules.employees.service`
