@@ -38,12 +38,20 @@ async def recognize_face(
     db: AsyncSession,
     image_bytes: bytes,
     camera_id: int | str | None,
+    meeting_id: int | str | None = None,
     filename: str = "image.jpg",
     content_type: str = "image/jpeg",
 ) -> RecognizeResponse:
     normalized_camera_id = _normalize_camera_id(camera_id)
+    normalized_meeting_id = _normalize_meeting_id(meeting_id)
     if normalized_camera_id is not None:
         await cameras_service.ensure_active_camera(db=db, camera_id=normalized_camera_id)
+    if normalized_meeting_id is not None:
+        await meetings_service.ensure_recognition_meeting_context(
+            db=db,
+            meeting_id=normalized_meeting_id,
+            camera_id=normalized_camera_id,
+        )
 
     result = await process_recognition(
         db=db,
@@ -61,7 +69,7 @@ async def recognize_face(
     emp_id = result.get("employee_id")
     employee_info = None
     auto_attendance = None
-    auto_meeting_checkins = None
+    auto_meeting_checkin = None
 
     if emp_id:
         query = select(Employee).where(
@@ -110,22 +118,23 @@ async def recognize_face(
         except Exception:
             logger.warning("Auto attendance that bai cho employee %s", emp_id, exc_info=True)
 
-        # 3. Auto check-in meeting (nếu camera gắn với cuộc họp)
-        if normalized_camera_id is not None:
+        # 3. Auto check-in only the meeting selected by the frontend.
+        if normalized_meeting_id is not None:
             try:
-                auto_meeting_checkins = await meetings_service.auto_checkin_by_camera(
+                auto_meeting_checkin = await meetings_service.auto_checkin_selected_meeting(
                     db=db,
-                    camera_id=normalized_camera_id,
+                    meeting_id=normalized_meeting_id,
                     employee_id=emp_id,
                     recognition_log_id=log_id,
                     captured_at=now,
+                    camera_id=normalized_camera_id,
                 )
-                if not auto_meeting_checkins:
-                    auto_meeting_checkins = None
+            except HTTPException:
+                raise
             except Exception:
                 logger.warning(
-                    "Auto meeting check-in that bai cho employee %s, camera %s",
-                    emp_id, camera_id, exc_info=True,
+                    "Auto meeting check-in that bai cho employee %s, meeting %s",
+                    emp_id, normalized_meeting_id, exc_info=True,
                 )
 
         await db.commit()
@@ -137,7 +146,7 @@ async def recognize_face(
         score=result.get("score"),
         candidates=result.get("candidates"),
         auto_attendance=auto_attendance,
-        auto_meeting_checkins=auto_meeting_checkins,
+        auto_meeting_checkin=auto_meeting_checkin,
         log_saved=result.get("log_saved"),
     )
 
@@ -272,20 +281,23 @@ async def confirm_recognition(
         except Exception:
             logger.warning("Confirmed attendance sync failed for employee %s", confirmed_employee_id, exc_info=True)
 
-        if log_entry.camera_id is not None:
+        if req.meeting_id is not None:
             try:
-                await meetings_service.auto_checkin_by_camera(
+                await meetings_service.auto_checkin_selected_meeting(
                     db=db,
-                    camera_id=log_entry.camera_id,
+                    meeting_id=req.meeting_id,
                     employee_id=confirmed_employee_id,
                     recognition_log_id=log_entry.id,
                     captured_at=log_entry.captured_at,
+                    camera_id=log_entry.camera_id,
                 )
+            except HTTPException:
+                raise
             except Exception:
                 logger.warning(
-                    "Confirmed meeting check-in failed for employee %s, camera %s",
+                    "Confirmed meeting check-in failed for employee %s, meeting %s",
                     confirmed_employee_id,
-                    log_entry.camera_id,
+                    req.meeting_id,
                     exc_info=True,
                 )
 
@@ -347,3 +359,12 @@ def _normalize_camera_id(camera_id: int | str | None) -> int | None:
         return int(camera_id)
     except (TypeError, ValueError) as exc:
         raise HTTPException(status_code=400, detail="camera_id khong hop le") from exc
+
+
+def _normalize_meeting_id(meeting_id: int | str | None) -> int | None:
+    if meeting_id in (None, ""):
+        return None
+    try:
+        return int(meeting_id)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail="meeting_id khong hop le") from exc
