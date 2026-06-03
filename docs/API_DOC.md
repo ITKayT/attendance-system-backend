@@ -115,6 +115,7 @@ Deleted employees: `employees.status = "deleted"` is treated as removed. List, e
   }
   ```
 - Response includes `log_saved`; when the same employee has already been logged by the same camera within `recognition_log_cooldown_minutes`, no new log row is created and `recognition_log_id` is `null`.
+- For `unknown`, a recognition log is created only when a new `unknown_queue` item is created; repeated matches update the queue item instead of creating more log rows.
 - **Common errors**:
   - `400`: File ảnh không hợp lệ hoặc bị từ chối bởi AI service.
   - `502`: AI service không hoạt động hoặc phản hồi lỗi từ server AI.
