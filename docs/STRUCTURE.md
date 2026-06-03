@@ -1,187 +1,103 @@
-# Cấu trúc dự án
+# Project Structure
 
-Tài liệu này mô tả cấu trúc backend đang chạy thực tế ở thời điểm hiện tại. Mục tiêu là phản ánh đúng code `as-is`, không phải cấu trúc mục tiêu cuối cùng trong `docs/module_plan.md`.
+This document describes the backend structure that is currently running. It reflects the code as-is rather than a future target architecture.
 
-## Tổng quan runtime
+## Runtime Overview
 
-Luồng backend hiện tại:
-- `main.py` khởi tạo FastAPI, mount static files, chạy startup checks và cleanup job định kỳ
-- `api/router.py` include router trực tiếp từ `modules/*/routes.py`
-- `modules/*` là route layer, service layer và phần lớn repository/query layer đang chạy thật
-- `infrastructure/*` là nơi chứa implementation thật cho session, Qdrant, runtime settings, startup checks, cleanup, ORM models
-- `ai_server/*` là AI/runtime layer thật cho detect face, embedding, quality scoring
-- `db/*`, `api/*` là compatibility layer để rollback
+Current backend flow:
+- `main.py` creates the FastAPI app, mounts static files, runs startup checks, and starts the periodic cleanup job.
+- `api/router.py` includes routers directly from `modules/*/routes.py`.
+- `modules/*` contains route, service, schema, and repository/query layers by domain.
+- `infrastructure/*` contains runtime implementations for database sessions, ORM models, Qdrant, runtime settings, startup checks, cleanup, and email.
+- `ai_server/*` contains face detection, embedding, and image-quality logic.
+- `storage/*` contains runtime file-storage helpers.
+- `db/migrations/*` contains Alembic migration files.
 
-## Sơ đồ thư mục đang chạy
+## Top-Level Layout
 
 ```text
-Attendance System/
-├── main.py
-├── api/
-│   ├── router.py                    # Router tổng, include trực tiếp router theo module
-│   ├── deps.py                      # Auth dependency và role guard
-│   └── __init__.py
-├── modules/
-│   ├── admin/
-│   │   └── schemas.py
-│   ├── cameras/
-│   │   ├── repository.py
-│   │   ├── routes.py
-│   │   ├── schemas.py
-│   │   └── service.py
-│   ├── auth/
-│   │   ├── routes.py
-│   │   └── schemas.py
-│   ├── attendance/
-│   │   ├── repository.py
-│   │   ├── routes.py
-│   │   ├── schemas.py
-│   │   └── service.py
-│   ├── dashboard/
-│   │   ├── repository.py
-│   │   ├── routes.py
-│   │   ├── schemas.py
-│   │   └── service.py
-│   ├── export/
-│   │   ├── routes.py
-│   │   ├── schemas.py
-│   │   └── service.py
-│   ├── recognition/
-│   │   ├── orchestrator.py          # Recognition runtime chính
-│   │   ├── routes.py
-│   │   ├── runtime_store.py         # Temp state trong RAM giữa recognize và confirm
-│   │   ├── schemas.py
-│   │   ├── scorer.py
-│   │   ├── service.py
-│   │   ├── sure_handler.py
-│   │   ├── review_handler.py
-│   │   └── unknown_handler.py
-│   ├── me/
-│   │   ├── routes.py
-│   │   ├── schemas.py
-│   │   └── service.py
-│   ├── meetings/
-│   │   ├── repository.py
-│   │   ├── routes.py
-│   │   ├── schemas.py
-│   │   └── service.py
-│   ├── employees/
-│   │   ├── repository.py
-│   │   ├── routes.py
-│   │   ├── service.py
-│   │   └── support.py
-│   ├── users/
-│   │   ├── repository.py
-│   │   ├── routes.py
-│   │   └── service.py
-│   ├── unknown_queue/
-│   │   ├── repository.py
-│   │   ├── routes.py
-│   │   └── service.py
-│   ├── notifications/
-│   │   ├── repository.py
-│   │   ├── routes.py
-│   │   ├── schemas.py
-│   │   └── service.py
-│   ├── recognition_logs/
-│   │   ├── repository.py
-│   │   ├── routes.py
-│   │   └── service.py
-│   ├── settings/
-│   │   ├── repository.py
-│   │   ├── routes.py
-│   │   └── service.py
-│   └── cleanup/
-│       ├── routes.py
-│       └── service.py
-├── infrastructure/
-│   ├── cleanup.py                   # Cleanup runtime chính
-│   ├── startup_checks.py            # Startup checks runtime chính
-│   ├── database/
-│   │   ├── session.py               # Session/runtime DB chính
-│   │   └── models/
-│   │       ├── base.py
-│   │       ├── camera.py
-│   │       ├── attendance_record.py
-│   │       ├── employee.py
-│   │       ├── user.py
-│   │       ├── face_vector.py
-│   │       ├── recognition_log.py
-│   │       ├── notification.py
-│   │       ├── work_schedule.py
-│   │       ├── meeting.py
-│   │       ├── meeting_participant.py
-│   │       ├── unknown_queue.py
-│   │       ├── system_setting.py
-│   │       ├── admin_log.py
-│   │       └── __init__.py
-│   ├── settings/
-│   │   └── runtime_settings.py      # Runtime settings implementation thật
-│   └── vector_db/
-│       └── qdrant_client.py         # Qdrant client implementation thật
-├── db/
-│   ├── session.py                   # Compatibility layer -> infrastructure.database.session
-│   ├── models.py                    # Compatibility layer re-export ORM models
-│   ├── admin_repository.py          # Legacy query layer, không còn là data path chính
-│   ├── qdrant_client.py             # Compatibility layer -> infrastructure.vector_db.qdrant_client
-│   ├── __init__.py
-│   └── migrations/
-├── core/
-│   ├── config.py
-│   └── security.py
-├── ai_server/
-│   ├── __init__.py
-│   ├── embedder.py                  # Detect face, embedding, face_quality (Buffalo_L model)
-│   └── utils.py
-├── storage/
-│   ├── image_store.py               # File storage thật đang dùng
-│   ├── cleanup.py                   # Compatibility layer -> infrastructure.cleanup
-│   └── __init__.py
-└── docs/
+.
+|-- main.py
+|-- api/
+|   |-- router.py
+|   `-- deps.py
+|-- modules/
+|   |-- auth/
+|   |-- cameras/
+|   |-- attendance/
+|   |-- dashboard/
+|   |-- export/
+|   |-- recognition/
+|   |-- recognition_logs/
+|   |-- me/
+|   |-- meetings/
+|   |-- employees/
+|   |-- users/
+|   |-- unknown_queue/
+|   |-- notifications/
+|   |-- settings/
+|   `-- cleanup/
+|-- infrastructure/
+|   |-- cleanup.py
+|   |-- startup_checks.py
+|   |-- ai_client.py
+|   |-- email_sender.py
+|   |-- database/
+|   |-- settings/
+|   `-- vector_db/
+|-- ai_server/
+|   |-- embedder.py
+|   `-- utils.py
+|-- storage/
+|   |-- image_store.py
+|   `-- cleanup.py
+|-- db/
+|   `-- migrations/
+|-- scripts/
+`-- docs/
 ```
 
-## Route layer đang hoạt động
+## Active Route Layer
 
-- `main.py` include `api.router` tại prefix `/api`
-- `api/router.py` hiện include trực tiếp:
-  - `modules.auth.routes` tại `/api/auth/*`
-  - `modules.cameras.routes` tại `/api/cameras/*`
-  - `modules.attendance.routes` tại `/api/attendance/*` và `/api/me/attendance`
-  - `modules.recognition.routes` tại `/api/recognition` và `/api/recognition/confirm`
-  - `modules.me.routes` tại `/api/me/*` (bao gồm self-service meeting check-in/check-out/absence-request)
-  - `modules.notifications.routes` tại `/api/me/notifications/*`
-  - `modules.meetings.routes` tại `/api/meetings/*`
-  - `modules.unknown_queue.routes` tại `/api/unknown-queue/*`
-  - `modules.employees.routes` tại `/api/employees/*`
-  - `modules.users.routes` tại `/api/users/*` và `/api/employees/{emp_id}/account`
-  - `modules.recognition_logs.routes` tại `/api/recognition-logs`
-  - `modules.settings.routes` tại `/api/settings/*`
-  - `modules.cleanup.routes` tại `/api/cleanup/run`
-  - `modules.dashboard.routes` tại `/api/dashboard/*`
-  - `modules.export.routes` tại `/api/export/*`
+`main.py` includes `api.router` at the `/api` prefix.
 
-Các file `api/auth.py`, `api/me.py`, `api/recognize.py`, `api/confirm.py`, `api/admin.py` không còn nằm trong flow route chính.
+`api/router.py` currently includes:
+- `modules.auth.routes` at `/api/auth/*`
+- `modules.cameras.routes` at `/api/cameras/*`
+- `modules.attendance.routes` at `/api/attendance/*` and `/api/me/attendance`
+- `modules.recognition.routes` at `/api/recognition` and `/api/recognition/confirm`
+- `modules.me.routes` at `/api/me/*`, including self-service meeting check-in/check-out/absence-request
+- `modules.notifications.routes` at `/api/me/notifications/*`
+- `modules.meetings.routes` at `/api/meetings/*`
+- `modules.unknown_queue.routes` at `/api/unknown-queue/*`
+- `modules.employees.routes` at `/api/employees/*`
+- `modules.users.routes` at `/api/users/*` and `/api/employees/{emp_id}/account`
+- `modules.recognition_logs.routes` at `/api/recognition-logs`
+- `modules.settings.routes` at `/api/settings/*`
+- `modules.cleanup.routes` at `/api/cleanup/run`
+- `modules.dashboard.routes` at `/api/dashboard/*`
+- `modules.export.routes` at `/api/export/*`
 
-## Service và repository đang hoạt động
+## Service And Repository Layer
 
-Các route domain hiện gọi trực tiếp service domain:
-- `modules.auth.routes` xử lý login
-- `modules.cameras.routes` gọi `modules.cameras.service`
-- `modules.attendance.routes` gọi `modules.attendance.service`
-- `modules.recognition.routes` gọi `modules.recognition.service`
-- `modules.me.routes` gọi `modules.me.service` và `modules.meetings.service` (meeting check-in/check-out/absence-request)
-- `modules.notifications.routes` gọi `modules.notifications.service`
-- `modules.meetings.routes` gọi `modules.meetings.service`
-- `modules.employees.routes` gọi `modules.employees.service`
-- `modules.users.routes` gọi `modules.users.service`
-- `modules.unknown_queue.routes` gọi `modules.unknown_queue.service`
-- `modules.settings.routes` gọi `modules.settings.service`
-- `modules.cleanup.routes` gọi `modules.cleanup.service`
-- `modules.recognition_logs.routes` gọi `modules.recognition_logs.service`
-- `modules.dashboard.routes` gọi `modules.dashboard.service`
-- `modules.export.routes` gọi `modules.export.service`
+Domain routes call their matching service modules directly:
+- `modules.auth.routes` -> auth login service logic
+- `modules.cameras.routes` -> `modules.cameras.service`
+- `modules.attendance.routes` -> `modules.attendance.service`
+- `modules.recognition.routes` -> `modules.recognition.service`
+- `modules.me.routes` -> `modules.me.service` and `modules.meetings.service`
+- `modules.notifications.routes` -> `modules.notifications.service`
+- `modules.meetings.routes` -> `modules.meetings.service`
+- `modules.employees.routes` -> `modules.employees.service`
+- `modules.users.routes` -> `modules.users.service`
+- `modules.unknown_queue.routes` -> `modules.unknown_queue.service`
+- `modules.settings.routes` -> `modules.settings.service`
+- `modules.cleanup.routes` -> `modules.cleanup.service`
+- `modules.recognition_logs.routes` -> `modules.recognition_logs.service`
+- `modules.dashboard.routes` -> `modules.dashboard.service`
+- `modules.export.routes` -> `modules.export.service`
 
-Repository/query layer đang chạy thật:
+Active repository/query modules:
 - `modules.employees.repository`
 - `modules.users.repository`
 - `modules.cameras.repository`
@@ -193,21 +109,20 @@ Repository/query layer đang chạy thật:
 - `modules.notifications.repository`
 - `modules.dashboard.repository`
 
-`db/admin_repository.py` hiện chỉ còn là legacy query layer để rollback, không còn là data path chính của service mới.
+## Recognition Flow
 
-## Recognition flow hiện tại
+Current recognition flow:
 
-Recognition flow thật hiện nay:
-1. `modules.recognition.routes` → endpoint handler
-2. `modules.recognition.service` → business logic
-3. `modules.recognition.orchestrator` → orchestration
-4. `ai_server.embedder` → detect face, extract embedding, compute quality
-5. `modules.recognition.sure_handler` hoặc `modules.recognition.review_handler` hoặc `modules.recognition.unknown_handler` → handle result dựa trên confidence
-6. `modules.recognition.runtime_store` → giữ `temp_vectors` trong RAM để nối luồng giữa `/api/recognition` và `/api/recognition/confirm`
+1. `modules.recognition.routes` receives the request.
+2. `modules.recognition.service` handles business logic and auto-actions.
+3. `modules.recognition.orchestrator` coordinates detection, scoring, and label selection.
+4. `ai_server.embedder` detects faces, extracts embeddings, and computes quality.
+5. `modules.recognition.sure_handler`, `review_handler`, or `unknown_handler` handles the result based on confidence.
+6. `modules.recognition.runtime_store` stores temporary vectors in memory between `/api/recognition` and `/api/recognition/confirm`.
 
-## Infrastructure đang chạy thật
+## Infrastructure
 
-Các implementation hạ tầng hiện dùng thật:
+Runtime infrastructure currently used:
 - `infrastructure.database.session`
 - `infrastructure.database.models`
 - `infrastructure.vector_db.qdrant_client`
@@ -215,36 +130,29 @@ Các implementation hạ tầng hiện dùng thật:
 - `infrastructure.startup_checks`
 - `infrastructure.cleanup`
 - `storage.image_store`
-- `ai_server.embedder` → model Buffalo_L
+- `ai_server.embedder`
 
-`main.py` hiện import trực tiếp:
-- `run_startup_checks` từ `infrastructure.startup_checks`
-- `cleanup_old_images`, `run_periodic_cleanup` từ `infrastructure.cleanup`
-- `ensure_storage_dirs` từ `storage.image_store`
+`main.py` imports:
+- `run_startup_checks` from `infrastructure.startup_checks`
+- `cleanup_old_images` and `run_periodic_cleanup` from `infrastructure.cleanup`
+- `ensure_storage_dirs` from `storage.image_store`
 
-## Compatibility layer và migration layer
+## Where To Add New Code
 
-Các file dưới đây tồn tại để hỗ trợ legacy import và alembic migration:
-- `api/` → chứa `router.py` (entry point), `deps.py` (dependencies)
-- `db/session.py`, `db/models.py`, `db/qdrant_client.py` → compatibility layer
-- `storage/cleanup.py` → compatibility layer, dùng `infrastructure/cleanup.py`
-
-**Quy tắc:** Nên thêm code mới vào `modules/*/`, `infrastructure/*/`, `ai_server/`, hoặc `storage/` chứ không vào compatibility layer.
-
-## Nên thêm code mới vào đâu
-
-- Route mới theo domain: `modules/<domain>/routes.py`
-- Business logic mới theo domain: `modules/<domain>/service.py`
-- Repository/query mới theo domain: `modules/<domain>/repository.py`
-- Schema request/response: `modules/<domain>/schemas.py`
-- Helper nội bộ theo domain: `modules/<domain>/support.py`
-- Runtime recognition đặc thù: `modules/recognition/*`
-- ORM model mới: `infrastructure/database/models/`
-- Session, Qdrant, settings, startup/cleanup: `infrastructure/*`
-- AI/ML embedder logic: `ai_server/embedder.py` hoặc `ai_server/utils.py`
+- New domain route: `modules/<domain>/routes.py`
+- New domain business logic: `modules/<domain>/service.py`
+- New domain queries: `modules/<domain>/repository.py`
+- Request/response schemas: `modules/<domain>/schemas.py`
+- Internal domain helpers: `modules/<domain>/support.py`
+- Recognition-specific runtime logic: `modules/recognition/*`
+- ORM models: `infrastructure/database/models/`
+- Database session, Qdrant, settings, startup, and cleanup logic: `infrastructure/*`
+- AI/ML embedder logic: `ai_server/embedder.py` or `ai_server/utils.py`
 - File storage: `storage/image_store.py`
 
-## Tài liệu liên quan
+## Related Documentation
 
-- Cấu trúc mục tiêu cuối cùng: `docs/module_plan.md`
-- Tiến độ refactor thực tế: `docs/PROGRESS.md`
+- API contract: `docs/API_DOC.md`
+- Database schema: `docs/DB_SCHEMA.md`
+- Seed guide: `docs/SEED_DATA.md`
+- Refactor progress: `docs/PROGRESS.md`
