@@ -1,5 +1,3 @@
-from typing import Optional
-
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,19 +13,21 @@ confirm_router = APIRouter()
 @recognize_router.post("/recognition", response_model=RecognizeResponse)
 async def recognize_face(
     image: UploadFile = File(...),
-    camera_id: Optional[int] = Form(None),
+    camera_id: str | None = Form(None),
     db: AsyncSession = Depends(get_db),
 ):
     try:
         image_bytes = await image.read()
 
-        if camera_id == "":
-            camera_id = None
+        try:
+            normalized_camera_id = int(camera_id) if camera_id and camera_id.strip() else None
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="camera_id khong hop le") from exc
 
         return await service.recognize_face(
             db=db,
             image_bytes=image_bytes,
-            camera_id=camera_id,
+            camera_id=normalized_camera_id,
             filename=image.filename or "image.jpg",
             content_type=image.content_type or "image/jpeg",
         )
