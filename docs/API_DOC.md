@@ -109,10 +109,15 @@ Deleted employees: `employees.status = "deleted"` is treated as removed. List, e
 - Fields:
   - `image`: required file containing the camera frame.
   - `camera_id`: optional integer camera ID.
+  - `meeting_id`: optional integer meeting/event ID selected by the frontend.
 - `camera_id` rules:
   - If provided, it must be an integer.
   - The camera must exist and be active.
-  - If omitted, daily attendance can still run for `sure` results, but meeting auto check-in is skipped and the log will not appear in camera-specific tablet recent logs.
+  - If omitted, daily attendance can still run for `sure` results, but the log will not appear in camera-specific tablet recent logs.
+- `meeting_id` rules:
+  - If provided, it must be an integer and the meeting must exist.
+  - If the selected meeting has a `camera_id` and the request also sends `camera_id`, both IDs must match.
+  - If omitted, meeting check-in is skipped. The recognition API does not scan all meetings by camera.
 
 Recognition labels:
 - `sure`: high-confidence match.
@@ -122,7 +127,7 @@ Recognition labels:
 
 For `sure` labels, the backend automatically confirms the recognition log by saving `final_label = "confirmed"` and runs these auto-actions:
 - `auto_attendance`: returns `true` when daily attendance is created or updated. The first check-in of the day is recorded.
-- `auto_meeting_checkins`: returns meeting IDs where the employee was auto checked in through the supplied camera.
+- `auto_meeting_checkin`: returns the selected meeting ID when the employee was checked in to that meeting. It is `null` when `meeting_id` is omitted, the employee is not a participant, the participant is already checked in, or no meeting check-in is applied.
 
 Response example for `sure`:
 
@@ -137,7 +142,7 @@ Response example for `sure`:
   "score": 0.85,
   "candidates": null,
   "auto_attendance": true,
-  "auto_meeting_checkins": [1, 3],
+  "auto_meeting_checkin": 1,
   "log_saved": true
 }
 ```
@@ -149,7 +154,7 @@ Response fields:
 - `score`: best match score when available.
 - `candidates`: candidate list for review flows.
 - `auto_attendance`: `true` when daily auto-attendance runs for a `sure` result; otherwise `null`.
-- `auto_meeting_checkins`: meeting IDs updated by camera auto check-in; `null` when no meeting matches.
+- `auto_meeting_checkin`: selected meeting ID updated by recognition check-in; `null` when no selected meeting check-in is applied.
 - `log_saved`: `true` when a new `recognition_logs` row is created, `false` when skipped by cooldown, `no_face`, or repeated unknown queue match.
 
 Cooldown behavior:
@@ -169,7 +174,7 @@ Cooldown response example:
   "score": 0.85,
   "candidates": null,
   "auto_attendance": true,
-  "auto_meeting_checkins": null,
+  "auto_meeting_checkin": null,
   "log_saved": false
 }
 ```
@@ -188,13 +193,13 @@ Unknown behavior:
   "score": null,
   "candidates": null,
   "auto_attendance": null,
-  "auto_meeting_checkins": null,
+  "auto_meeting_checkin": null,
   "log_saved": false
 }
 ```
 
 Common errors:
-- `400`: invalid image file, invalid camera, inactive camera, or rejected AI-service request.
+- `400`: invalid image file, invalid camera, inactive camera, invalid selected meeting, selected meeting camera mismatch, or rejected AI-service request.
 - `502`: AI service is unavailable or returned an error.
 
 ### `POST /api/recognition/confirm`
@@ -206,7 +211,8 @@ Common errors:
 {
   "recognition_log_id": 105,
   "action": "review_choose",
-  "employee_id": 2
+  "employee_id": 2,
+  "meeting_id": 1
 }
 ```
 
@@ -218,7 +224,8 @@ Valid actions by original recognition label:
 Notes:
 - `sure` results are auto-confirmed by `/api/recognition`, so confirming them usually returns `{"success": true, "message": "log da duoc xu ly"}`.
 - `employee_id` is required for `sure_wrong_choose` and `review_choose`.
-- When an action confirms an employee (`sure_ok`, `sure_wrong_choose`, `review_correct`, `review_choose`), the backend also syncs daily attendance and meeting check-in for that log's `camera_id` and `captured_at`.
+- `meeting_id` is optional. Send it when a review/confirm action should check the confirmed employee in to one selected meeting/event.
+- When an action confirms an employee (`sure_ok`, `sure_wrong_choose`, `review_correct`, `review_choose`), the backend syncs daily attendance. Meeting check-in runs only for the supplied `meeting_id`; it does not scan all meetings by `camera_id`.
 - `review_no_match` and `sure_wrong_no_match` reject the log and can create an unknown queue item when the temporary vector is still available.
 
 Common errors:
@@ -604,8 +611,8 @@ Meeting behavior:
   - Before `scheduled_start`: `present`.
   - From `scheduled_start` through `scheduled_end`: `late`.
   - After `scheduled_end`: `absent`.
-- Recognition through a meeting camera can still update unchecked participants after a meeting is `completed` within the supported matching window.
-- Camera auto check-in does not perform auto checkout. Checkout is manual.
+- Recognition meeting check-in is scoped to the selected `meeting_id`. It can still update unchecked participants after that meeting is `completed` within the supported matching window.
+- Recognition meeting check-in does not perform auto checkout. Checkout is manual.
 
 ### `POST /api/meetings`
 

@@ -351,6 +351,56 @@ async def auto_checkin_by_camera(
     return checked_in_meeting_ids
 
 
+async def ensure_recognition_meeting_context(
+    db: AsyncSession,
+    meeting_id: int,
+    camera_id: int | None = None,
+) -> None:
+    meeting = await _get_meeting_or_404(db=db, meeting_id=meeting_id)
+    _ensure_meeting_matches_camera(meeting=meeting, camera_id=camera_id)
+    _ensure_meeting_allows_recognition_checkin(
+        meeting=meeting,
+        captured_at=datetime.now(tz=timezone.utc),
+    )
+
+
+async def auto_checkin_selected_meeting(
+    db: AsyncSession,
+    meeting_id: int,
+    employee_id: int,
+    recognition_log_id: int | None,
+    captured_at: datetime | None = None,
+    camera_id: int | None = None,
+) -> int | None:
+    now = captured_at or datetime.now(tz=timezone.utc)
+    meeting = await _get_meeting_or_404(db=db, meeting_id=meeting_id)
+    _ensure_meeting_matches_camera(meeting=meeting, camera_id=camera_id)
+    _ensure_meeting_allows_recognition_checkin(meeting=meeting, captured_at=now)
+
+    participant = await repository.get_meeting_participant(
+        db=db,
+        meeting_id=meeting.id,
+        employee_id=employee_id,
+    )
+    if not participant or participant.check_in_time is not None or participant.status == "excused":
+        return None
+
+    checkin_status = _derive_meeting_attendance_status(meeting=meeting, captured_at=now)
+    await repository.update_participant_checkin(
+        db=db,
+        participant=participant,
+        check_in_time=now,
+        check_in_log_id=recognition_log_id,
+        status=checkin_status,
+    )
+
+    if meeting.status == "scheduled" and checkin_status != "absent":
+        meeting.status = "in_progress"
+        meeting.actual_start = now
+
+    return meeting.id
+
+
 async def request_absence(
     db: AsyncSession,
     meeting_id: int,
@@ -501,6 +551,26 @@ def _ensure_meeting_allows_checkin(meeting: Meeting) -> None:
             status_code=400,
             detail="Cuoc hop da ket thuc hoac da bi huy, khong the check-in",
         )
+
+
+def _ensure_meeting_matches_camera(meeting: Meeting, camera_id: int | None) -> None:
+    if camera_id is not None and meeting.camera_id is not None and meeting.camera_id != camera_id:
+        raise HTTPException(status_code=400, detail="camera_id khong khop voi cuoc hop da chon")
+
+
+def _ensure_meeting_allows_recognition_checkin(meeting: Meeting, captured_at: datetime) -> None:
+    if meeting.status not in {"scheduled", "in_progress", "completed"}:
+        raise HTTPException(status_code=400, detail="Cuoc hop khong cho phep diem danh bang nhan dien")
+
+    captured_at = _as_aware_utc(captured_at)
+    start_at = _as_aware_utc(meeting.scheduled_start)
+    if captured_at < start_at - repository.EARLY_CHECKIN_WINDOW:
+        raise HTTPException(status_code=400, detail="Chua den thoi gian diem danh cuoc hop")
+
+    if meeting.scheduled_end is not None:
+        end_at = _as_aware_utc(meeting.scheduled_end)
+        if captured_at > end_at + repository.POST_END_MATCH_WINDOW:
+            raise HTTPException(status_code=400, detail="Da qua thoi gian diem danh cuoc hop")
 
 
 async def _ensure_camera_exists(db: AsyncSession, camera_id: int) -> None:

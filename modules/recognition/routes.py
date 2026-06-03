@@ -14,6 +14,7 @@ confirm_router = APIRouter()
 async def recognize_face(
     image: UploadFile = File(...),
     camera_id: str | None = Form(None),
+    meeting_id: str | None = Form(None),
     db: AsyncSession = Depends(get_db),
 ):
     try:
@@ -24,10 +25,16 @@ async def recognize_face(
         except ValueError as exc:
             raise HTTPException(status_code=400, detail="camera_id khong hop le") from exc
 
+        try:
+            normalized_meeting_id = int(meeting_id) if meeting_id and meeting_id.strip() else None
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="meeting_id khong hop le") from exc
+
         return await service.recognize_face(
             db=db,
             image_bytes=image_bytes,
             camera_id=normalized_camera_id,
+            meeting_id=normalized_meeting_id,
             filename=image.filename or "image.jpg",
             content_type=image.content_type or "image/jpeg",
         )

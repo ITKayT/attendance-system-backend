@@ -7,6 +7,7 @@ class ConfirmRequest(BaseModel):
     recognition_log_id: int
     action: str
     employee_id: int | None = None
+    meeting_id: int | None = None
 
 
 class ConfirmResponse(BaseModel):
@@ -39,5 +40,5 @@ class RecognizeResponse(BaseModel):
     score: float | None = None
     candidates: list[Candidate] | None = None
     auto_attendance: bool | None = None
-    auto_meeting_checkins: list[int] | None = None
+    auto_meeting_checkin: int | None = None
     log_saved: bool | None = None

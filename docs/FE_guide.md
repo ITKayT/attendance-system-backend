@@ -17,6 +17,7 @@ The detailed contract is in [API_DOC.md](./API_DOC.md). This file focuses on bui
 ## Recognition Mode
 
 - Prefer a dedicated page with few controls, suitable for a tablet placed at an entrance.
+- If the screen is used for meeting/event attendance, require the user to select one meeting/event before sending recognition frames and pass that ID as `meeting_id`.
 - Show a large camera preview, clear loading state, and readable result popup.
 - Add a cooldown after each recognition to avoid sending continuous requests.
 - Support full-screen mode.

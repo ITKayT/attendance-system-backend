@@ -5,6 +5,7 @@ Examples (PowerShell):
     python .\scripts\test_recognition_api.py --image .\tests\assets\face.jpg
     python .\scripts\test_recognition_api.py --image .\tests\assets\face.jpg --base-url http://localhost:8008
     python .\scripts\test_recognition_api.py --image .\tests\assets\face.jpg --camera-id 1
+    python .\scripts\test_recognition_api.py --image .\tests\assets\face.jpg --camera-id 1 --meeting-id 2
 """
 
 from __future__ import annotations
@@ -56,6 +57,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Test backend /recognition endpoint")
     parser.add_argument("--image", required=True, help="Path to image file")
     parser.add_argument("--camera-id", default="", help="Camera ID (optional)")
+    parser.add_argument("--meeting-id", default="", help="Meeting ID selected by the frontend (optional)")
     parser.add_argument(
         "--base-url",
         default=os.getenv("BACKEND_BASE_URL", "http://localhost:8000"),
@@ -71,7 +73,10 @@ def main() -> int:
 
     image_bytes = ensure_file(args.image)
     body, content_type = build_multipart(
-        fields={"camera_id": str(args.camera_id) if args.camera_id is not None else ""},
+        fields={
+            "camera_id": str(args.camera_id) if args.camera_id is not None else "",
+            "meeting_id": str(args.meeting_id) if args.meeting_id is not None else "",
+        },
         files={"image": (os.path.basename(args.image), image_bytes, "image/jpeg")},
     )
 
