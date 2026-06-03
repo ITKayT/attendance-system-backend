@@ -1,24 +1,24 @@
-# Seed dữ liệu test
+# Test Data Seed
 
-Tài liệu này mô tả cách tạo dữ liệu mẫu cho môi trường local/dev.
+This document explains how to create sample data for local and development environments.
 
-## Khi nào cần chạy seed
+## When To Run The Seed
 
-Chạy seed sau khi backend, PostgreSQL và Qdrant đã khởi động bằng Docker Compose.
+Run the seed after the backend, PostgreSQL, and Qdrant have started through Docker Compose.
 
-Seed không tự chạy cùng server để tránh tạo dữ liệu test ngoài ý muốn.
+The seed does not run with the server by default to avoid creating test data unintentionally.
 
-## Chạy seed bằng Docker
+## Run Seed With Docker
 
-Từ thư mục root của project:
+From the project root:
 
 ```powershell
 docker compose --profile seed run --rm seed
 ```
 
-Service `seed` dùng cùng image backend và đi qua `docker-entrypoint.sh`, nên migration sẽ được chạy trước rồi mới seed.
+The `seed` service uses the same backend image and goes through `docker-entrypoint.sh`, so migrations run before the seed starts.
 
-## Tài khoản sau khi seed
+## Accounts Created By Seed
 
 Admin:
 
@@ -27,7 +27,7 @@ username: admin
 password: admin123
 ```
 
-Employee mẫu:
+Sample employees:
 
 ```text
 username: an
@@ -36,50 +36,50 @@ username: chau
 password: employee123
 ```
 
-## Dữ liệu được tạo
+## Data Created
 
-Script seed hiện tạo/cập nhật:
-- user admin
+The seed script currently creates or updates:
+- admin user
 - employee users
-- employees mẫu
-- camera mẫu
-- recognition logs mẫu
-- unknown queue mẫu
-- runtime settings từ `.env`
-- metadata vector trong PostgreSQL
-- point vector 512-d trong Qdrant
+- sample employees
+- sample camera
+- sample recognition logs
+- sample unknown queue items
+- runtime settings from `.env`
+- vector metadata in PostgreSQL
+- 512-d vector points in Qdrant
 
-## Tính idempotent
+## Idempotency
 
-Seed có thể chạy nhiều lần. Script sẽ tìm dữ liệu theo key ổn định như username, employee code, camera location, image path hoặc qdrant point id rồi cập nhật thay vì tạo trùng.
+The seed can run multiple times. It finds existing data by stable keys such as username, employee code, camera location, image path, or Qdrant point ID, then updates records instead of creating duplicates.
 
-## Cấu trúc code seed
+## Seed Code Structure
 
 Entrypoint:
 - `scripts/seed_test_data.py`
 
-Logic chính:
-- `scripts/seed_data/constants.py`: dữ liệu mẫu và vector seed deterministic
-- `scripts/seed_data/upserts.py`: helper upsert idempotent cho PostgreSQL/Qdrant
-- `scripts/seed_data/runner.py`: thứ tự chạy seed
+Main logic:
+- `scripts/seed_data/constants.py`: sample data and deterministic seed vectors
+- `scripts/seed_data/upserts.py`: idempotent PostgreSQL/Qdrant upsert helpers
+- `scripts/seed_data/runner.py`: seed execution order
 
-Docker Compose gọi entrypoint này:
+Docker Compose calls this entrypoint:
 
 ```yaml
 command: python scripts/seed_test_data.py
 ```
 
-## Chạy seed không dùng Docker
+## Run Seed Without Docker
 
-Chỉ dùng khi đang debug backend trực tiếp trên máy host.
+Use this only when debugging the backend directly on the host machine.
 
-Điều kiện:
-- đã cài dependencies trong `.venv`
-- PostgreSQL và Qdrant đang chạy
-- `.env` trỏ đúng `DATABASE_URL` và `QDRANT_URL`
-- migration đã được chạy
+Requirements:
+- dependencies installed in `.venv`
+- PostgreSQL and Qdrant running
+- `.env` points to the correct `DATABASE_URL` and `QDRANT_URL`
+- migrations have already run
 
-Lệnh:
+Command:
 
 ```powershell
 .\.venv\Scripts\python.exe scripts\seed_test_data.py

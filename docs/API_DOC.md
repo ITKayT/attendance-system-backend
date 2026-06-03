@@ -92,13 +92,13 @@ Deleted employees: `employees.status = "deleted"` is treated as removed. List, e
 - **Access**: Public
 - **Content type**: `multipart/form-data`
 - **Fields**:
-  - `image`: required file (Dữ liệu ảnh camera chụp được).
-  - `camera_id`: optional integer (ID của camera ghi nhận).
-- **Mô tả hành vi nhận diện (Response Labels & Auto-actions)**:
-  - Nhãn trả về gồm: `sure` (nhận diện chắc chắn), `review` (cần xem xét lại), `unknown` (khuôn mặt lạ), `no_face` (không phát hiện khuôn mặt).
-  - **Với nhãn `sure`**: Hệ thống sẽ tự động xác nhận log nhận diện (`final_label` lưu là `confirmed` ngay lập tức). Đi kèm các hành vi tự động (auto-actions):
-    - `auto_attendance`: Trả về `true` nếu bản ghi điểm danh hàng ngày được tạo hoặc cập nhật (giờ check-in được ghi nhận nếu là lần đầu tiên trong ngày).
-    - `auto_meeting_checkins`: Trả về mảng danh sách ID cuộc họp (`[meeting_id, ...]`) mà nhân viên được tự động check-in (nếu camera có liên kết với cuộc họp đang hoạt động).
+  - `image`: required file containing the camera frame to recognize.
+  - `camera_id`: optional integer camera ID.
+- **Recognition behavior (response labels and auto-actions)**:
+  - Returned labels include `sure` (high-confidence match), `review` (needs review), `unknown` (unmatched face), and `no_face` (no face detected).
+  - **For `sure` labels**: the backend auto-confirms the recognition log immediately by saving `final_label = "confirmed"`. It also runs these auto-actions:
+    - `auto_attendance`: returns `true` when the daily attendance record is created or updated. The first check-in of the day is recorded.
+    - `auto_meeting_checkins`: returns the meeting IDs (`[meeting_id, ...]`) where the employee was auto checked in when the supplied camera is linked to matching meetings.
 - **Response Example (`sure` label)**:
   ```json
   {
@@ -111,14 +111,55 @@ Deleted employees: `employees.status = "deleted"` is treated as removed. List, e
     "score": 0.85,
     "candidates": null,
     "auto_attendance": true,
-    "auto_meeting_checkins": [1, 3]
+    "auto_meeting_checkins": [1, 3],
+    "log_saved": true
   }
   ```
 - Response includes `log_saved`; when the same employee has already been logged by the same camera within `recognition_log_cooldown_minutes`, no new log row is created and `recognition_log_id` is `null`.
 - For `unknown`, a recognition log is created only when a new `unknown_queue` item is created; repeated matches update the queue item instead of creating more log rows.
+- Response fields:
+  - `label`: one of `sure`, `review`, `unknown`, `no_face`.
+  - `recognition_log_id`: created log ID, or `null` when no log is saved (`no_face` or recognition cooldown).
+  - `employee`: basic employee data when a matched employee is available.
+  - `score`: best match score when available.
+  - `candidates`: candidate list for review flows.
+  - `auto_attendance`: `true` when the backend runs daily auto-attendance for a `sure` result; otherwise `null`.
+  - `auto_meeting_checkins`: meeting IDs auto check-in updated through the supplied `camera_id`; `null` when no meeting matches.
+  - `log_saved`: `true` when a new `recognition_logs` row is created, `false` when skipped by cooldown/no-face/repeated unknown queue match, otherwise `null`.
+- Cooldown example (`sure` result but no new log row):
+  ```json
+  {
+    "label": "sure",
+    "recognition_log_id": null,
+    "employee": {
+      "id": 2,
+      "full_name": "Nguyen Van A"
+    },
+    "score": 0.85,
+    "candidates": null,
+    "auto_attendance": true,
+    "auto_meeting_checkins": null,
+    "log_saved": false
+  }
+  ```
+- `no_face` example:
+  ```json
+  {
+    "label": "no_face",
+    "recognition_log_id": null,
+    "employee": null,
+    "score": null,
+    "candidates": null,
+    "auto_attendance": null,
+    "auto_meeting_checkins": null,
+    "log_saved": false
+  }
+  ```
+- `camera_id` must be an integer if provided, and the camera must exist and be active.
+- If `camera_id` is omitted, daily attendance can still run for `sure` results, but meeting auto check-in is skipped and the log will not appear in camera-specific tablet recent logs.
 - **Common errors**:
-  - `400`: File ảnh không hợp lệ hoặc bị từ chối bởi AI service.
-  - `502`: AI service không hoạt động hoặc phản hồi lỗi từ server AI.
+  - `400`: invalid image file, invalid camera, inactive camera, or rejected AI-service request.
+  - `502`: AI service is unavailable or returned an error.
 
 ### `POST /api/recognition/confirm`
 - Public.
@@ -135,6 +176,8 @@ Deleted employees: `employees.status = "deleted"` is treated as removed. List, e
   - `review`: `review_correct`, `review_choose`, `review_no_match`.
   - `unknown`: `review_no_match`.
 - `employee_id` is required for `sure_wrong_choose` and `review_choose`.
+- When an action confirms an employee (`sure_ok`, `sure_wrong_choose`, `review_correct`, `review_choose`), the backend also syncs daily attendance and meeting check-in for the log's `camera_id`/`captured_at`.
+- `review_no_match` and `sure_wrong_no_match` reject the log and can create an unknown queue item when the temporary vector is still available.
 - Common errors:
   - `400`: invalid action, action does not match log label, or missing required `employee_id`.
   - `404`: `recognition_log_id` not found.
@@ -172,11 +215,11 @@ All routes in this section require any authenticated active user.
 
 ### `GET /api/me/attendance`
 - **Roles**: `admin`, `reviewer`, `employee`
-- **Description**: Nhân viên tự xem lịch sử điểm danh của bản thân.
+- **Description**: The current employee views their own attendance history.
 - **Query Parameters**:
-  - `date_from` (optional date, YYYY-MM-DD): Lọc từ ngày.
-  - `date_to` (optional date, YYYY-MM-DD): Lọc đến ngày.
-  - `status` (optional string): Lọc theo trạng thái (`on_time`, `late`, `absent`, `half_day`, `early_leave`).
+  - `date_from` (optional date, YYYY-MM-DD): filter from this date.
+  - `date_to` (optional date, YYYY-MM-DD): filter through this date.
+  - `status` (optional string): filter by status (`on_time`, `late`, `absent`, `half_day`, `early_leave`).
 - **Response**: Array of `AttendanceListItemResponse`
   ```json
   [
@@ -193,13 +236,13 @@ All routes in this section require any authenticated active user.
     }
   ]
   ```
-- **Lưu ý**:
-  - API yêu cầu tài khoản người dùng đăng nhập phải được liên kết với một nhân viên trong hệ thống (trường `employee_id` của tài khoản không được rỗng).
-  - Trước khi truy xuất dữ liệu, hệ thống tự động đồng bộ hóa các bản ghi điểm danh cá nhân của nhân viên đó trong khoảng thời gian yêu cầu.
+- **Notes**:
+  - The signed-in account must be linked to an employee (`users.employee_id` must not be empty).
+  - Before returning data, the backend automatically syncs that employee's attendance records for the requested date range.
 
 ### `POST /api/me/meetings/{meeting_id}/checkin`
 - **Roles**: `admin`, `reviewer`, `employee`
-- **Description**: Nhân viên thực hiện tự check-in (self-service) vào cuộc họp.
+- **Description**: The current employee self check-ins to a meeting.
 - **Request Body** (optional JSON):
   ```json
   {
@@ -213,9 +256,9 @@ All routes in this section require any authenticated active user.
     "message": "Check-in thanh cong"
   }
   ```
-- **Lưu ý & Quy trình tự động**:
-  - **Tự chuyển trạng thái cuộc họp**: Khi lượt check-in đầu tiên của cuộc họp được ghi nhận thành công, trạng thái cuộc họp sẽ tự động chuyển từ `scheduled` sang `in_progress` và cập nhật thời gian bắt đầu thực tế `actual_start` thành thời gian hiện tại.
-  - **Điều kiện check-in**: Cuộc họp phải ở trạng thái cho phép check-in (`scheduled` hoặc `in_progress`). Nhân viên phải nằm trong danh sách người tham gia cuộc họp đó và chưa từng check-in trước đó.
+- **Notes and automatic flow**:
+  - **Automatic meeting state transition**: when the first meeting check-in is recorded, the meeting changes from `scheduled` to `in_progress` and `actual_start` is set to the current time.
+  - **Check-in requirements**: the meeting must allow check-in (`scheduled` or `in_progress`). The current employee must be in the participant list and must not have checked in before.
 
 ### `POST /api/me/meetings/{meeting_id}/absence-request`
 - **Roles**: `admin`, `reviewer`, `employee`
@@ -234,7 +277,7 @@ All routes in this section require any authenticated active user.
 
 ### `POST /api/me/meetings/{meeting_id}/checkout`
 - **Roles**: `admin`, `reviewer`, `employee`
-- **Description**: Nhân viên thực hiện tự check-out (self-service) ra khỏi cuộc họp.
+- **Description**: The current employee self check-outs from a meeting.
 - **Request Body** (optional JSON):
   ```json
   {
@@ -248,51 +291,51 @@ All routes in this section require any authenticated active user.
     "message": "Check-out thanh cong"
   }
   ```
-- **Lưu ý & Điều kiện check-out**:
-  - Chỉ cho phép check-out khi cuộc họp đang ở trạng thái `in_progress` hoặc `completed`.
-  - Nhân viên phải đã check-in thành công trước đó và chưa thực hiện check-out lần nào cho cuộc họp này.
-  - **Khác biệt với điểm danh hàng ngày**: Điểm danh cuộc họp vẫn hỗ trợ đầy đủ cả check-in và check-out (lưu trữ trong `meeting_participants`), trong khi điểm danh hàng ngày là check-in-only.
+- **Notes and check-out requirements**:
+  - Check-out is allowed only when the meeting is `in_progress` or `completed`.
+  - The employee must have checked in before and must not have checked out for this meeting yet.
+  - **Difference from daily attendance**: meeting attendance supports both check-in and check-out in `meeting_participants`, while daily attendance is check-in only.
 
 ## Attendance
 
 Attendance records are created/updated in real-time when a `sure` recognition occurs (auto-attendance). They are also derived from confirmed recognition logs and re-synced when attendance query APIs are requested.
 
-### Hướng dẫn & Lưu ý quan trọng về Điểm danh Hàng ngày (Daily Attendance Key Notes)
+### Daily Attendance Key Notes
 
 > [!IMPORTANT]
-> **1. Cơ chế Chỉ Check-in (Check-in-only Model)**
-> - Hệ thống hoạt động theo mô hình **chỉ ghi nhận giờ check-in**. Lần nhận diện chắc chắn (`sure`) hoặc lần xác nhận log đầu tiên trong ngày sẽ được dùng làm thời gian `check_in_time`.
-> - Hệ thống **không ghi nhận check-out** cho điểm danh hàng ngày. Cột `check_out_time` của các bản ghi điểm danh hàng ngày luôn bằng `null`.
-> - Các lần nhận diện tiếp theo của nhân viên đó trong ngày sẽ được hệ thống bỏ qua và không cập nhật vào bản ghi điểm danh hàng ngày.
+> **1. Check-in-only model**
+> - Daily attendance records only store the check-in time. The first `sure` recognition or first confirmed recognition log of the day is used as `check_in_time`.
+> - Daily attendance does not record check-out. `check_out_time` is always `null`.
+> - Later recognitions for the same employee on the same day are ignored for daily attendance updates.
 >
-> **2. Cơ chế Tính giờ làm việc Động (Dynamic Work Hours Calculation)**
-> - Số giờ làm việc (`work_hours`) **không được lưu trữ tĩnh cố định** trong cơ sở dữ liệu khi điểm danh hàng ngày mà được tính toán động (dynamic) ngay tại thời điểm truy vấn API:
->   - **Đối với ngày hôm nay (Today)**: Tính từ thời gian check-in (`check_in_time`) cho đến **thời điểm hiện tại** (thời gian gọi API). Số giờ làm việc này sẽ tăng dần theo thời gian trong ngày.
->   - **Đối với các ngày trong quá khứ**: Tính từ thời gian check-in (`check_in_time`) cho đến **18:00** (giờ kết thúc ca làm việc mặc định).
->   - **Trường hợp vắng mặt (absent)**: Không có giờ check-in thì `work_hours` trả về `null`.
->   - Giá trị trả về là kiểu Float và được làm tròn đến 2 chữ số thập phân.
+> **2. Dynamic work-hours calculation**
+> - `work_hours` is not stored as a fixed database value for daily attendance. It is calculated dynamically when query APIs run:
+>   - **Today**: from `check_in_time` to the current API call time.
+>   - **Past dates**: from `check_in_time` to 18:00, the default end-of-day time.
+>   - **Absent records**: when there is no check-in, `work_hours` is `null`.
+>   - The value is a float rounded to 2 decimal places.
 >
-> **3. Tự động đồng bộ hóa dữ liệu (Auto-Sync / Ensure Records)**
-> - Để đảm bảo tính chính xác và không bị thiếu sót dữ liệu, bất kỳ khi nào các API truy vấn điểm danh được gọi (bao gồm: lấy danh sách, lấy báo cáo, xem lịch sử cá nhân, hoặc xuất file CSV), hệ thống sẽ tự động thực hiện tiến trình đồng bộ (`_ensure_attendance_records`):
->   - Hệ thống tự động quét và tạo sẵn các bản ghi điểm danh (mặc định trạng thái là `absent`) cho tất cả nhân viên đang hoạt động (active) trong khoảng ngày được truy vấn nếu chưa tồn tại bản ghi.
->   - Nếu nhân viên có các log nhận diện đã được xác nhận (`confirmed`), hệ thống sẽ tự động cập nhật lại thời gian `check_in_time` và tự động cập nhật trạng thái điểm danh tương ứng.
+> **3. Auto-sync / ensure records**
+> - Every attendance query API (list, report, personal history, and CSV export) runs `_ensure_attendance_records` before returning data:
+>   - The backend creates missing attendance records for active employees in the requested date range with default status `absent`.
+>   - If an employee has confirmed recognition logs, the backend updates `check_in_time` and derives the attendance status.
 >
-> **4. Phân loại Trạng thái Điểm danh (Attendance Statuses)**
-> - Hiện tại hệ thống hỗ trợ các trạng thái: `on_time` (đúng giờ), `late` (đi trễ), `absent` (vắng mặt), `half_day` (nửa ngày), `early_leave` (về sớm).
-> - Trong logic tự động suy luận trạng thái hiện tại (`_derive_status`):
->   - Nếu không có check-in: Trạng thái là `absent`.
->   - Nếu có check-in và trễ hơn giờ quy định trong lịch làm việc (`WorkSchedule`) cộng với ngưỡng cho phép (`late_threshold_minutes`): Trạng thái là `late`.
->   - Nếu có check-in đúng giờ hoặc không có lịch làm việc mặc định được cấu hình trong hệ thống: Trạng thái mặc định là `on_time`.
->   - Các trạng thái `half_day` và `early_leave` hiện không được sinh tự động do hệ thống áp dụng mô hình check-in-only.
+> **4. Attendance statuses**
+> - Supported statuses: `on_time`, `late`, `absent`, `half_day`, and `early_leave`.
+> - Current automatic derivation (`_derive_status`):
+>   - No check-in: `absent`.
+>   - Check-in after the configured `WorkSchedule.start_time` plus `late_threshold_minutes`: `late`.
+>   - Check-in on time, or no default work schedule configured: `on_time`.
+>   - `half_day` and `early_leave` are not automatically generated because daily attendance is check-in only.
 
 ### `GET /api/attendance`
 - **Role**: `admin`
-- **Description**: Lấy danh sách chi tiết các bản ghi điểm danh của toàn bộ nhân viên theo bộ lọc. Hệ thống tự động chạy đồng bộ hóa trước khi trả dữ liệu.
+- **Description**: Lists detailed attendance records for all employees using filters. The backend auto-syncs records before returning data.
 - **Query Parameters**:
-  - `date_from` (optional date, YYYY-MM-DD): Lọc từ ngày.
-  - `date_to` (optional date, YYYY-MM-DD): Lọc đến ngày.
-  - `employee_id` (optional integer): Lọc theo ID nhân viên.
-  - `status` (optional string): Lọc theo trạng thái điểm danh (`on_time`, `late`, `absent`, `half_day`, `early_leave`).
+  - `date_from` (optional date, YYYY-MM-DD): filter from this date.
+  - `date_to` (optional date, YYYY-MM-DD): filter through this date.
+  - `employee_id` (optional integer): filter by employee ID.
+  - `status` (optional string): filter by attendance status (`on_time`, `late`, `absent`, `half_day`, `early_leave`).
 - **Response**: Array of `AttendanceListItemResponse`
   ```json
   [
@@ -312,7 +355,7 @@ Attendance records are created/updated in real-time when a `sure` recognition oc
 
 ### `GET /api/attendance/today`
 - **Role**: `admin`
-- **Description**: Tổng hợp số lượng điểm danh trong ngày hôm nay theo từng trạng thái.
+- **Description**: Returns today's attendance summary counts by status.
 - **Response**: `AttendanceTodaySummaryResponse`
   ```json
   {
@@ -331,12 +374,12 @@ Attendance records are created/updated in real-time when a `sure` recognition oc
 
 ### `GET /api/attendance/report`
 - **Role**: `admin`
-- **Description**: Lấy báo cáo điểm danh chi tiết kèm thống kê số lượng theo khoảng ngày.
+- **Description**: Returns a detailed attendance report and status counts for a date range.
 - **Query Parameters**:
-  - `date_from` (required date, YYYY-MM-DD): Ngày bắt đầu.
-  - `date_to` (required date, YYYY-MM-DD): Ngày kết thúc.
-  - `employee_id` (optional integer): Lọc theo ID nhân viên.
-  - `status` (optional string): Lọc theo trạng thái.
+  - `date_from` (required date, YYYY-MM-DD): start date.
+  - `date_to` (required date, YYYY-MM-DD): end date.
+  - `employee_id` (optional integer): filter by employee ID.
+  - `status` (optional string): filter by status.
 - **Response**: `AttendanceReportResponse`
   ```json
   {
@@ -367,11 +410,11 @@ Attendance records are created/updated in real-time when a `sure` recognition oc
   }
   ```
 - **Common Errors**:
-  - `400`: `date_from` sau `date_to` hoặc trạng thái `status` lọc không hợp lệ.
+  - `400`: `date_from` is after `date_to`, or the `status` filter is invalid.
 
 ### `POST /api/attendance/export`
 - **Role**: `admin`
-- **Description**: Xuất file báo cáo điểm danh dưới dạng CSV theo bộ lọc cấu hình. (Đồng thời có thể dùng route tương đương là `POST /api/export/attendance`).
+- **Description**: Exports attendance as CSV using the configured filters. The equivalent route `POST /api/export/attendance` is also supported.
 - **Body**: `AttendanceExportRequest`
   ```json
   {
@@ -382,8 +425,8 @@ Attendance records are created/updated in real-time when a `sure` recognition oc
     "format": "csv"
   }
   ```
-- **Response**: Tải xuống tệp tin dạng file text/csv.
-- **Lưu ý**: Chỉ hỗ trợ xuất định dạng `csv`.
+- **Response**: Downloads a `text/csv` file.
+- **Note**: Only `csv` export is supported.
 
 ## Notifications
 
@@ -533,25 +576,25 @@ Workflow alignment:
 - Recognition from the meeting camera still updates unchecked participants after the meeting is `completed`; when the capture time is after `scheduled_end`, backend saves `check_in_time` and keeps/sets `status=absent`.
 - Assigning an item from unknown queue to an existing employee re-applies meeting attendance using the queue `first_seen_at` and `camera_id` when the employee is in the meeting list.
 
-### Hướng dẫn & Lưu ý quan trọng về Điểm danh Cuộc họp (Meeting Attendance Key Notes)
+### Meeting Attendance Key Notes
 
 > [!IMPORTANT]
-> **1. Hỗ trợ cả Check-in và Check-out**
-> - Không giống như điểm danh hàng ngày chỉ ghi nhận check-in (check-in-only), điểm danh cuộc họp hỗ trợ đầy đủ cả check-in và check-out. Các mốc thời gian và log nhận diện liên quan được lưu trữ trực tiếp trong bảng `meeting_participants`.
+> **1. Check-in and check-out support**
+> - Unlike daily attendance, which is check-in only, meeting attendance supports both check-in and check-out. Timestamps and related recognition logs are stored directly in `meeting_participants`.
 >
-> **2. Tự động chuyển đổi trạng thái Cuộc họp (Meeting State Transitions)**
-> - Cuộc họp có các trạng thái: `scheduled` (được lên lịch), `in_progress` (đang diễn ra), `completed` (đã kết thúc), `cancelled` (đã hủy).
-> - **Luồng tự động**: Khi có thành viên đầu tiên check-in thành công (thủ công qua API hoặc tự động qua camera), nếu cuộc họp đang ở trạng thái `scheduled`, hệ thống sẽ tự động chuyển trạng thái cuộc họp sang `in_progress` và gán thời gian bắt đầu thực tế `actual_start` bằng thời điểm check-in đó.
+> **2. Meeting state transitions**
+> - Meetings use these statuses: `scheduled`, `in_progress`, `completed`, and `cancelled`.
+> - **Automatic flow**: when the first participant checks in successfully, either manually through the API or automatically through a camera, a `scheduled` meeting changes to `in_progress` and `actual_start` is set to that check-in time.
 >
-> **3. Tự động điểm danh qua Camera (Auto Meeting Check-in)**
-> - Mỗi cuộc họp có thể được liên kết với một camera thông qua `camera_id`.
-> - Khi hệ thống nhận diện thành công khuôn mặt của nhân viên với nhãn chắc chắn (`sure`), hệ thống sẽ tìm kiếm các cuộc họp đang hoạt động (trạng thái `scheduled` hoặc `in_progress`) được liên kết với camera tương ứng.
-> - Nếu nhân viên đó nằm trong danh sách người tham gia cuộc họp và chưa thực hiện check-in, hệ thống sẽ **tự động check-in** cho nhân viên vào cuộc họp đó.
-> - Các lượt nhận diện sau đó qua camera sẽ không tự động check-out (check-out cuộc họp hiện chỉ hỗ trợ thủ công qua API self-service `/checkout`).
+> **3. Auto meeting check-in through camera**
+> - A meeting can be linked to a camera through `camera_id`.
+> - When the system recognizes an employee with a `sure` label, it searches meetings linked to that camera within the supported attendance window.
+> - If the employee is in the participant list and has not checked in yet, the backend automatically checks the employee into the meeting.
+> - Later recognitions through the camera do not auto check-out. Meeting check-out is currently manual through the self-service `/checkout` API.
 
 ### `POST /api/meetings`
 - **Role**: `admin`
-- **Description**: Tạo cuộc họp mới.
+- **Description**: Creates a new meeting.
 - **Body**: `MeetingCreateRequest`
   ```json
   {
@@ -568,22 +611,22 @@ Workflow alignment:
 
 ### `GET /api/meetings`
 - **Role**: `admin`
-- **Description**: Lấy danh sách các cuộc họp theo bộ lọc.
+- **Description**: Lists meetings using filters.
 - **Query Parameters**:
-  - `date_from` (optional date): Lọc theo ngày bắt đầu.
-  - `date_to` (optional date): Lọc theo ngày kết thúc.
-  - `status` (optional string): Lọc theo trạng thái cuộc họp.
+  - `date_from` (optional date): filter from this start date.
+  - `date_to` (optional date): filter through this end date.
+  - `status` (optional string): filter by meeting status.
 - **Response**: Array of `MeetingListItemResponse`
 
 ### `GET /api/meetings/{meeting_id}`
 - **Role**: `admin`
-- **Description**: Lấy thông tin chi tiết của cuộc họp kèm danh sách người tham gia.
+- **Description**: Returns meeting details with the participant list.
 - **Response**: `MeetingDetailResponse`
 
 ### `PATCH /api/meetings/{meeting_id}`
 - **Role**: `admin`
-- **Description**: Cập nhật thông tin cuộc họp.
-- **Body**: `MeetingUpdateRequest` (các trường đều là optional)
+- **Description**: Updates meeting information.
+- **Body**: `MeetingUpdateRequest` (all fields are optional)
   ```json
   {
     "title": "Weekly sync",
@@ -601,34 +644,34 @@ Workflow alignment:
 
 ### `DELETE /api/meetings/{meeting_id}`
 - **Role**: `admin`
-- **Description**: Hủy cuộc họp. Hệ thống không xóa vật lý bản ghi mà chuyển trạng thái cuộc họp sang `cancelled`.
+- **Description**: Cancels the meeting. The backend does not physically delete the record; it changes the meeting status to `cancelled`.
 - **Response**: `MeetingActionResponse`
 
 ### `POST /api/meetings/{meeting_id}/complete`
 - **Role**: `admin`
-- **Description**: Kết thúc cuộc họp. Nếu đã qua `scheduled_end`, hệ thống chuyển meeting sang `completed`, gán `actual_end`, và đánh dấu các participant chưa check-in (`invited`) thành `absent`.
+- **Description**: Completes the meeting. After `scheduled_end`, the backend changes the meeting to `completed`, sets `actual_end`, and marks unchecked `invited` participants as `absent`.
 - **Response**: `MeetingActionResponse`
 
 ### `POST /api/meetings/{meeting_id}/participants`
 - **Role**: `admin`
-- **Description**: Thêm danh sách nhân viên tham gia cuộc họp.
+- **Description**: Adds employees to the meeting participant list.
 - **Body**:
   ```json
   {
     "employee_ids": [1, 2, 3]
   }
   ```
-- **Lưu ý**: Các nhân viên đã bị xóa (`deleted`) sẽ bị từ chối. Nhân viên đã có trong danh sách sẽ được bỏ qua (không tạo trùng lặp).
+- **Note**: Deleted employees are rejected. Employees already in the list are skipped and are not duplicated.
 - **Response**: `MeetingActionResponse`
 
 ### `DELETE /api/meetings/{meeting_id}/participants/{emp_id}`
 - **Role**: `admin`
-- **Description**: Xóa nhân viên ra khỏi danh sách tham gia cuộc họp.
+- **Description**: Removes an employee from the meeting participant list.
 - **Response**: `MeetingActionResponse`
 
 ### `GET /api/meetings/{meeting_id}/attendance`
 - **Role**: `admin`
-- **Description**: Lấy thống kê số lượng và danh sách chi tiết điểm danh check-in/check-out của toàn bộ người tham gia cuộc họp.
+- **Description**: Returns attendance counts and check-in/check-out details for all meeting participants.
 - **Response**: `MeetingAttendanceResponse`
   ```json
   {

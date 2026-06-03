@@ -1,110 +1,110 @@
-# Schema Database
+# Database Schema
 
-> PostgreSQL - `db/models.py`
-> Qdrant - vector embeddings 512-d đồng bộ từ bảng `face_vectors`
-> Qdrant payload tối thiểu: `employee_id`, `face_vec_id`, `is_active`
+> PostgreSQL: ORM models under `infrastructure/database/models/`
+> Qdrant: synchronized 512-d vector embeddings from the `face_vectors` table
+> Minimum Qdrant payload: `employee_id`, `face_vec_id`, `is_active`
 
-## Bảng
+## Tables
 
 ### `cameras` - Camera
-| Cột | Kiểu | Ghi chú |
+| Column | Type | Notes |
 |---|---|---|
 | `id` | Integer PK | autoincrement |
 | `location` | Text | nullable |
-| `is_active` | Boolean | default True |
+| `is_active` | Boolean | default true |
 
 ### `employees` - Employee
-| Cột | Kiểu | Ghi chú |
+| Column | Type | Notes |
 |---|---|---|
 | `id` | Integer PK | autoincrement |
 | `full_name` | Text | |
 | `employee_code` | String(50) unique | |
-| `avatar_path` | Text | nullable, ảnh đại diện hiện tại |
+| `avatar_path` | Text | nullable, current avatar image |
 | `status` | String(20) | default `active`; `active`, `inactive`, `deleted` |
 | `metadata` | JSONB | default `{}` |
 | `created_at` | DateTime | default now() |
-| `created_by` | Integer FK | → `users.id`, nullable |
+| `created_by` | Integer FK | references `users.id`, nullable |
 
 ### `users` - User
-| Cột | Kiểu | Ghi chú |
+| Column | Type | Notes |
 |---|---|---|
 | `id` | Integer PK | autoincrement |
-| `username` | String(50) unique | định danh đăng nhập chính |
-| `email` | Text unique | nullable, metadata tùy chọn |
+| `username` | String(50) unique | primary login identifier |
+| `email` | Text unique | nullable optional metadata |
 | `password_hash` | Text | |
 | `role` | String(20) | default `employee` |
-| `is_active` | Boolean | default True |
-| `employee_id` | Integer FK | → `employees.id`, nullable |
+| `is_active` | Boolean | default true |
+| `employee_id` | Integer FK | references `employees.id`, nullable |
 | `created_at` | DateTime | default now() |
 
 ### `face_vectors` - FaceVector
-| Cột | Kiểu | Ghi chú |
+| Column | Type | Notes |
 |---|---|---|
 | `id` | Integer PK | autoincrement |
-| `employee_id` | Integer FK | → `employees.id` |
-| `qdrant_point_id` | Integer unique | id point trong Qdrant |
+| `employee_id` | Integer FK | references `employees.id` |
+| `qdrant_point_id` | Integer unique | Qdrant point ID |
 | `source` | String(20) | nullable |
-| `source_image_path` | Text | ảnh nguồn đúng với vector |
+| `source_image_path` | Text | source image used for this vector |
 | `quality_score` | Float | nullable |
 | `score_at_create` | Float | nullable |
-| `is_active` | Boolean | default True |
+| `is_active` | Boolean | default true |
 | `created_at` | DateTime | default now() |
 
-Ghi chú đồng bộ Qdrant:
-- Mỗi bản ghi active trong `face_vectors` cần có point tương ứng trong Qdrant.
-- `qdrant_point_id` là id point trong Qdrant.
-- Payload point dùng `face_vec_id` để trỏ ngược về `face_vectors.id`.
-- Khi employee bị deactivate/reactivate, backend cập nhật payload `is_active` trong Qdrant.
-- Khi admin xóa một vector riêng hoặc anonymize employee, backend xóa hẳn row `face_vectors` và point tương ứng trong Qdrant.
+Qdrant synchronization notes:
+- Each active `face_vectors` row should have a corresponding point in Qdrant.
+- `qdrant_point_id` is the point ID in Qdrant.
+- The point payload uses `face_vec_id` to point back to `face_vectors.id`.
+- When an employee is deactivated or reactivated, the backend updates the Qdrant payload `is_active`.
+- When an admin deletes a vector or anonymizes an employee, the backend permanently deletes the `face_vectors` row and matching Qdrant point.
 
 ### `recognition_logs` - RecognitionLog
-| Cột | Kiểu | Ghi chú |
+| Column | Type | Notes |
 |---|---|---|
 | `id` | Integer PK | autoincrement |
-| `camera_id` | Integer FK | → `cameras.id`, nullable |
+| `camera_id` | Integer FK | references `cameras.id`, nullable |
 | `captured_at` | DateTime | default now() |
-| `face_image_path` | Text | nullable, ảnh log nhận diện giữ theo `image_retention_days` |
+| `face_image_path` | Text | nullable, retained according to `image_retention_days` |
 | `result_label` | String(10) | nullable: `sure`, `review`, `unknown` |
 | `top_score` | Float | nullable |
-| `employee_id` | Integer FK | → `employees.id`, nullable |
+| `employee_id` | Integer FK | references `employees.id`, nullable |
 | `final_label` | String(20) | nullable |
 | `resolved_at` | DateTime | nullable |
-| `resolved_by` | Integer FK | → `users.id`, nullable |
+| `resolved_by` | Integer FK | references `users.id`, nullable |
 
 ### `attendance_records` - AttendanceRecord
-| Cột | Kiểu | Ghi chú |
+| Column | Type | Notes |
 |---|---|---|
 | `id` | Integer PK | autoincrement |
-| `employee_id` | Integer FK | → `employees.id` |
-| `date` | Date | ngày điểm danh |
+| `employee_id` | Integer FK | references `employees.id` |
+| `date` | Date | attendance date |
 | `check_in_time` | DateTime | nullable |
 | `check_out_time` | DateTime | nullable |
-| `check_in_log_id` | Integer FK | → `recognition_logs.id`, nullable |
-| `check_out_log_id` | Integer FK | → `recognition_logs.id`, nullable |
+| `check_in_log_id` | Integer FK | references `recognition_logs.id`, nullable |
+| `check_out_log_id` | Integer FK | references `recognition_logs.id`, nullable |
 | `status` | String(20) | default `absent` |
 | `work_hours` | Float | nullable |
 | `note` | Text | nullable |
 | `created_at` | DateTime | default now() |
 | `updated_at` | DateTime | default now() |
 
-Ràng buộc:
+Constraints:
 - UNIQUE(`employee_id`, `date`)
 - INDEX(`date`)
 - INDEX(`employee_id`, `date`)
 
 ### `work_schedules` - WorkSchedule
-| Cột | Kiểu | Ghi chú |
+| Column | Type | Notes |
 |---|---|---|
 | `id` | Integer PK | autoincrement |
-| `name` | String(100) | tên ca làm việc |
-| `start_time` | Time | giờ bắt đầu |
-| `end_time` | Time | giờ kết thúc |
-| `late_threshold_minutes` | Integer | phút cho phép trễ |
+| `name` | String(100) | schedule name |
+| `start_time` | Time | start time |
+| `end_time` | Time | end time |
+| `late_threshold_minutes` | Integer | allowed late threshold in minutes |
 | `is_default` | Boolean | default false |
 | `created_at` | DateTime | default now() |
 
 ### `meetings` - Meeting
-| Cột | Kiểu | Ghi chú |
+| Column | Type | Notes |
 |---|---|---|
 | `id` | Integer PK | autoincrement |
 | `title` | Text | |
@@ -114,71 +114,70 @@ Ràng buộc:
 | `actual_start` | DateTime | nullable |
 | `actual_end` | DateTime | nullable |
 | `location` | Text | nullable |
-| `camera_id` | Integer FK | → `cameras.id`, nullable |
+| `camera_id` | Integer FK | references `cameras.id`, nullable |
 | `status` | String(20) | default `scheduled` |
-| `created_by` | Integer FK | → `users.id` |
+| `created_by` | Integer FK | references `users.id` |
 | `created_at` | DateTime | default now() |
 | `updated_at` | DateTime | default now() |
 
-Ràng buộc:
+Constraints:
 - INDEX(`scheduled_start`)
 - INDEX(`status`)
 
 ### `meeting_participants` - MeetingParticipant
-| Cột | Kiểu | Ghi chú |
+| Column | Type | Notes |
 |---|---|---|
 | `id` | Integer PK | autoincrement |
-| `meeting_id` | Integer FK | → `meetings.id` (on delete cascade) |
-| `employee_id` | Integer FK | → `employees.id` |
+| `meeting_id` | Integer FK | references `meetings.id` with cascade delete |
+| `employee_id` | Integer FK | references `employees.id` |
 | `status` | String(20) | default `invited` |
 | `check_in_time` | DateTime | nullable |
-| `check_in_log_id` | Integer FK | → `recognition_logs.id`, nullable |
+| `check_in_log_id` | Integer FK | references `recognition_logs.id`, nullable |
 | `check_out_time` | DateTime | nullable |
-| `check_out_log_id` | Integer FK | → `recognition_logs.id`, nullable |
+| `check_out_log_id` | Integer FK | references `recognition_logs.id`, nullable |
 | `note` | Text | nullable |
 
-Ràng buộc:
+Constraints:
 - UNIQUE(`meeting_id`, `employee_id`)
 - INDEX(`meeting_id`)
 - INDEX(`employee_id`)
 
-
 ### `notifications` - Notification
-| Cột | Kiểu | Ghi chú |
+| Column | Type | Notes |
 |---|---|---|
 | `id` | Integer PK | autoincrement |
-| `user_id` | Integer FK | → `users.id` |
-| `type` | String(30) | loại thông báo |
-| `title` | Text | tiêu đề |
+| `user_id` | Integer FK | references `users.id` |
+| `type` | String(30) | notification type |
+| `title` | Text | title |
 | `message` | Text | nullable |
 | `is_read` | Boolean | default false |
 | `data` | JSONB | nullable |
 | `created_at` | DateTime | default now() |
 | `read_at` | DateTime | nullable |
 
-Ràng buộc:
+Constraints:
 - INDEX(`user_id`, `is_read`)
 - INDEX(`user_id`, `created_at`)
 
 ### `unknown_queue` - UnknownQueue
-| Cột | Kiểu | Ghi chú |
+| Column | Type | Notes |
 |---|---|---|
 | `id` | Integer PK | autoincrement |
-| `camera_id` | Integer FK | → `cameras.id`, nullable |
-| `image_path` | Text | ảnh đại diện hiện tại, luôn khớp với `vector` |
-| `vector` | ARRAY(Float) | vector 512-d |
-| `face_quality` | Float | nullable, điểm chất lượng ảnh mặt để chọn ảnh tốt hơn |
+| `camera_id` | Integer FK | references `cameras.id`, nullable |
+| `image_path` | Text | current representative image, always matching `vector` |
+| `vector` | ARRAY(Float) | 512-d vector |
+| `face_quality` | Float | nullable, face-image quality score for selecting better images |
 | `attempt_count` | Integer | default 1 |
 | `first_seen_at` | DateTime | default now() |
 | `last_seen_at` | DateTime | default now() |
 | `resolved_at` | DateTime | nullable |
-| `resolved_by` | Integer FK | → `users.id`, nullable |
+| `resolved_by` | Integer FK | references `users.id`, nullable |
 
 ### `admin_logs` - AdminLog
-| Cột | Kiểu | Ghi chú |
+| Column | Type | Notes |
 |---|---|---|
 | `id` | Integer PK | autoincrement |
-| `admin_id` | Integer FK | → `users.id` |
+| `admin_id` | Integer FK | references `users.id` |
 | `action` | String(30) | nullable |
 | `target_type` | String(30) | nullable |
 | `target_id` | Integer | |
@@ -186,25 +185,25 @@ Ràng buộc:
 | `created_at` | DateTime | default now() |
 
 ### `system_settings` - SystemSetting
-| Cột | Kiểu | Ghi chú |
+| Column | Type | Notes |
 |---|---|---|
 | `id` | Integer PK | autoincrement |
-| `key` | String(100) unique | tên setting runtime |
-| `value` | Text | giá trị override lưu dạng string |
+| `key` | String(100) unique | runtime setting name |
+| `value` | Text | override value stored as a string |
 | `updated_at` | DateTime | default now() |
-| `updated_by` | Integer FK | → `users.id`, nullable |
+| `updated_by` | Integer FK | references `users.id`, nullable |
 
-- Các key runtime hiện dùng:
-  - `sure_threshold`
-  - `review_low`
-  - `gap_min`
-  - `upsert_score_max`
-  - `upsert_min_vecs`
-  - `dedup_threshold`
-  - `image_retention_days`
-  - `recognition_log_cooldown_minutes`
+Runtime keys currently used:
+- `sure_threshold`
+- `review_low`
+- `gap_min`
+- `upsert_score_max`
+- `upsert_min_vecs`
+- `dedup_threshold`
+- `image_retention_days`
+- `recognition_log_cooldown_minutes`
 
-## Quan hệ
+## Relationships
 
 ```text
 users 1--1 employees
@@ -226,9 +225,9 @@ recognition_logs 1--N meeting_participants (check_out_log_id)
 users 1--N notifications
 ```
 
-## Quy ước xóa/anonymize
+## Delete And Anonymize Rules
 
-- Xóa mềm employee: `employees.status = inactive`, khóa account liên kết bằng `users.is_active = false`, tắt toàn bộ vector DB/Qdrant; có thể reactivate.
-- Reactivate employee: chỉ áp dụng cho `status = inactive`, bật lại account liên kết và các vector còn tồn tại.
-- Anonymize employee: `employees.status = deleted`, giữ `employees.id` và `users.id` để bảo toàn FK/lịch sử, ghi đè PII, khóa account, xóa avatar, xóa ảnh recognition log của employee, xóa hẳn `face_vectors` và Qdrant points.
-- Employee `deleted` không được reactivate.
+- Soft-delete employee: set `employees.status = inactive`, lock the linked account with `users.is_active = false`, disable all vectors in the DB and Qdrant, and allow reactivation.
+- Reactivate employee: only applies to `status = inactive`; re-enables the linked account and remaining vectors.
+- Anonymize employee: set `employees.status = deleted`, keep `employees.id` and `users.id` for FK/history preservation, overwrite PII, lock the account, delete avatar, delete that employee's recognition-log images, and permanently delete `face_vectors` rows and Qdrant points.
+- Deleted employees cannot be reactivated.
