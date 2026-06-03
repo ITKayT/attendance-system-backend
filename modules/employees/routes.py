@@ -21,7 +21,7 @@ router = APIRouter()
 async def get_employee_list(
     status: str | None = None,
     db: AsyncSession = Depends(get_db),
-    _current_user=Depends(require_roles("admin")),
+    _current_user=Depends(require_roles("admin", "reviewer")),
 ):
     return await service.list_employees(db=db, status_filter=status)
 

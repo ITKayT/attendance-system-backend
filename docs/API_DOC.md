@@ -760,10 +760,11 @@ Response example:
 
 ### `GET /api/employees`
 
-- Role: `admin`.
+- Roles: `admin`, `reviewer`.
 - Query:
   - `status`: optional. Supported visible values are `active` and `inactive`.
 - Deleted employees are always excluded.
+- On the Recognition Logs screen, use this employee list as the selector/search source when filtering logs by employee name. The selected employee's `id` is then sent as `employee_id` to `GET /api/recognition-logs`.
 
 ### `POST /api/employees`
 
@@ -890,6 +891,7 @@ Response example:
   - `result_label`: optional (`sure`, `review`, `unknown`).
   - `final_label`: optional (`confirmed`, `rejected`).
   - `limit`: default `100`, min `1`, max `500`.
+- Employee-name filtering is a frontend lookup flow: admin/reviewer first searches/selects the employee by name from the employee list API, then calls this endpoint with that employee's `employee_id`.
 - Deleted employees are excluded.
 
 ### `GET /api/recognition-logs/recent-public`
