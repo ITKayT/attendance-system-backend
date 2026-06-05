@@ -6,6 +6,7 @@ from modules.cameras.routes import router as cameras_router
 from modules.cleanup.routes import router as cleanup_router
 from modules.dashboard.routes import router as dashboard_router
 from modules.employees.routes import router as employees_router
+from modules.events.routes import router as events_router
 from modules.export.routes import router as export_router
 from modules.me.routes import router as me_router
 from modules.meetings.routes import router as meetings_router
@@ -25,6 +26,7 @@ router.include_router(recognize_router, tags=["Recognition"])
 router.include_router(confirm_router, tags=["Recognition"])
 router.include_router(me_router, prefix="/me", tags=["Me"])
 router.include_router(notifications_router, tags=["Notifications"])
+router.include_router(events_router, tags=["Events"])
 router.include_router(meetings_router, tags=["Meetings"])
 router.include_router(unknown_queue_router, tags=["Unknown Queue"])
 router.include_router(employees_router, tags=["Employees"])

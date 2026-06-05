@@ -57,6 +57,7 @@ class Settings(BaseSettings):
     DEDUP_THRESHOLD: float = 0.30    # similarity > này → cùng người, cập nhật bản ghi
 
     RECOGNITION_LOG_COOLDOWN_MINUTES: int = 15
+    EVENT_TABLET_LOOKAHEAD_MINUTES: int = 60
 
     class Config:
         env_file = ".env"

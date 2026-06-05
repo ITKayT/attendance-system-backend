@@ -62,6 +62,7 @@ Qdrant synchronization notes:
 |---|---|---|
 | `id` | Integer PK | autoincrement |
 | `camera_id` | Integer FK | references `cameras.id`, nullable |
+| `event_id` | Integer FK | references `events.id`, nullable |
 | `captured_at` | DateTime | default now() |
 | `face_image_path` | Text | nullable, retained according to `image_retention_days` |
 | `result_label` | String(10) | nullable: `sure`, `review`, `unknown` |
@@ -70,6 +71,24 @@ Qdrant synchronization notes:
 | `final_label` | String(20) | nullable |
 | `resolved_at` | DateTime | nullable |
 | `resolved_by` | Integer FK | references `users.id`, nullable |
+
+### `events` - Event
+| Column | Type | Notes |
+|---|---|---|
+| `id` | Integer PK | autoincrement |
+| `title` | Text | event display name |
+| `description` | Text | nullable |
+| `starts_at` | DateTime | event start |
+| `ends_at` | DateTime | event end |
+| `is_active` | Boolean | default true |
+| `created_by` | Integer FK | references `users.id` |
+| `created_at` | DateTime | default now() |
+| `updated_at` | DateTime | default now() |
+
+Constraints:
+- INDEX(`starts_at`)
+- INDEX(`ends_at`)
+- INDEX(`is_active`, `starts_at`, `ends_at`)
 
 ### `attendance_records` - AttendanceRecord
 | Column | Type | Notes |
@@ -164,6 +183,7 @@ Constraints:
 |---|---|---|
 | `id` | Integer PK | autoincrement |
 | `camera_id` | Integer FK | references `cameras.id`, nullable |
+| `event_id` | Integer FK | references `events.id`, nullable |
 | `image_path` | Text | current representative image, always matching `vector` |
 | `vector` | ARRAY(Float) | 512-d vector |
 | `face_quality` | Float | nullable, face-image quality score for selecting better images |
@@ -202,6 +222,7 @@ Runtime keys currently used:
 - `dedup_threshold`
 - `image_retention_days`
 - `recognition_log_cooldown_minutes`
+- `event_tablet_lookahead_minutes`
 
 ## Relationships
 
@@ -211,6 +232,8 @@ users 1--N employees (created_by)
 cameras 1--N recognition_logs
 cameras 1--N meetings
 cameras 1--N unknown_queue
+events 1--N recognition_logs
+events 1--N unknown_queue
 employees 1--N face_vectors
 employees 1--N recognition_logs
 employees 1--N meeting_participants
@@ -220,6 +243,7 @@ users 1--N recognition_logs (resolved_by)
 users 1--N admin_logs
 users 1--N system_settings (updated_by)
 users 1--N meetings (created_by)
+users 1--N events (created_by)
 recognition_logs 1--N meeting_participants (check_in_log_id)
 recognition_logs 1--N meeting_participants (check_out_log_id)
 users 1--N notifications

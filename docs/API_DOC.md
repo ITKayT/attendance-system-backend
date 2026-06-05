@@ -27,11 +27,14 @@ Authorization: Bearer <access_token>
 ```
 
 Public routes:
+
 - `GET /health`
 - `POST /api/auth/login`
 - `POST /api/auth/refresh`
 - `POST /api/recognition`
 - `POST /api/recognition/confirm`
+- `GET /api/events/active-public`
+- `GET /api/events/upcoming-public`
 - `GET /api/recognition-logs/recent-public`
 
 Deleted employees: `employees.status = "deleted"` is treated as removed. List, export, account, attendance, and meeting APIs exclude deleted employees. `POST /api/employees/{emp_id}/anonymize` is the only operation allowed to see an already deleted employee, so repeated calls are idempotent.
@@ -109,23 +112,31 @@ Deleted employees: `employees.status = "deleted"` is treated as removed. List, e
 - Fields:
   - `image`: required file containing the camera frame.
   - `camera_id`: optional integer camera ID.
-  - `meeting_id`: optional integer meeting/event ID selected by the frontend.
+  - `meeting_id`: optional integer meeting ID selected by the frontend.
+  - `event_id`: optional integer event ID selected by the tablet frontend.
 - `camera_id` rules:
   - If provided, it must be an integer.
-  - The camera must exist and be active.
-  - If omitted, daily attendance can still run for `sure` results, but the log will not appear in camera-specific tablet recent logs.
+  - Camera management is not required for tablet recognition. The backend does not check whether the camera exists or is active before processing recognition.
+  - If omitted, recognition still runs normally.
 - `meeting_id` rules:
   - If provided, it must be an integer and the meeting must exist.
   - If the selected meeting has a `camera_id` and the request also sends `camera_id`, both IDs must match.
   - If omitted, meeting check-in is skipped. The recognition API does not scan all meetings by camera.
+- `event_id` rules:
+  - If provided, it must be an integer and the event must exist.
+  - If the event is active and the current time is inside its `[starts_at, ends_at]` window, new recognition and unknown-queue records are saved with `event_id`.
+  - If the event has ended, is inactive, or has not started, the recognition request falls back to default mode and saves `event_id = null`.
+  - In event mode, the same recognized employee is logged only once for the same event. Later matches for that employee/event return recognition data but do not create another `recognition_logs` row.
 
 Recognition labels:
+
 - `sure`: high-confidence match.
 - `review`: lower-confidence match that needs review.
 - `unknown`: unmatched face.
 - `no_face`: no face detected.
 
 For `sure` labels, the backend automatically confirms the recognition log by saving `final_label = "confirmed"` and runs these auto-actions:
+
 - `auto_attendance`: returns `true` when daily attendance is created or updated. The first check-in of the day is recorded.
 - `auto_meeting_checkin`: returns the selected meeting ID when the employee was checked in to that meeting. It is `null` when `meeting_id` is omitted, the employee is not a participant, the participant is already checked in, or no meeting check-in is applied.
 
@@ -143,11 +154,17 @@ Response example for `sure`:
   "candidates": null,
   "auto_attendance": true,
   "auto_meeting_checkin": 1,
+  "event_id": 4,
+  "event": {
+    "id": 4,
+    "title": "Morning lobby event"
+  },
   "log_saved": true
 }
 ```
 
 Response fields:
+
 - `label`: one of `sure`, `review`, `unknown`, `no_face`.
 - `recognition_log_id`: created log ID, or `null` when no log is saved.
 - `employee`: basic employee data when a matched employee is available.
@@ -155,11 +172,16 @@ Response fields:
 - `candidates`: candidate list for review flows.
 - `auto_attendance`: `true` when daily auto-attendance runs for a `sure` result; otherwise `null`.
 - `auto_meeting_checkin`: selected meeting ID updated by recognition check-in; `null` when no selected meeting check-in is applied.
+- `event_id`: active event ID used for this recognition, or `null` for normal recognition/default mode.
+- `event`: active event metadata when the supplied `event_id` is currently active; otherwise `null`.
 - `log_saved`: `true` when a new `recognition_logs` row is created, `false` when skipped by cooldown, `no_face`, or repeated unknown queue match.
 
 Cooldown behavior:
-- For `sure` and `review`, if the same employee has already been logged by the same camera within `recognition_log_cooldown_minutes`, no new `recognition_logs` row is created.
+
+- For `sure` and `review`, if the same employee already has a `final_label = "confirmed"` log from the same camera within `recognition_log_cooldown_minutes`, no new `recognition_logs` row is created.
+- Pending `review` logs do not trigger cooldown because they may still be wrong until reviewer confirmation.
 - The response still returns employee/score data, but `recognition_log_id = null` and `log_saved = false`.
+- Event mode overrides cooldown for recognized employees: one employee can have only one confirmed log per active event, regardless of cooldown duration. Pending `review` logs do not block later logs for that event.
 
 Cooldown response example:
 
@@ -175,13 +197,17 @@ Cooldown response example:
   "candidates": null,
   "auto_attendance": true,
   "auto_meeting_checkin": null,
+  "event_id": null,
+  "event": null,
   "log_saved": false
 }
 ```
 
 Unknown behavior:
+
 - A recognition log is created only when a new `unknown_queue` item is created.
 - Repeated unknown matches update the existing queue item (`attempt_count`, `last_seen_at`, and better image/vector when applicable) instead of creating more log rows.
+- Unknown queue de-duplication is scoped by `event_id`, so an unknown face can have separate queue entries for default mode and for each event.
 
 `no_face` response example:
 
@@ -194,12 +220,16 @@ Unknown behavior:
   "candidates": null,
   "auto_attendance": null,
   "auto_meeting_checkin": null,
+  "event_id": null,
+  "event": null,
   "log_saved": false
 }
 ```
 
 Common errors:
-- `400`: invalid image file, invalid camera, inactive camera, invalid selected meeting, selected meeting camera mismatch, or rejected AI-service request.
+
+- `400`: invalid image file, invalid `camera_id` format, invalid selected meeting, selected meeting camera mismatch, or rejected AI-service request.
+- `404`: supplied `event_id` was not found.
 - `502`: AI service is unavailable or returned an error.
 
 ### `POST /api/recognition/confirm`
@@ -217,18 +247,21 @@ Common errors:
 ```
 
 Valid actions by original recognition label:
+
 - `sure`: `sure_ok`, `sure_wrong_choose`, `sure_wrong_no_match`.
 - `review`: `review_correct`, `review_choose`, `review_no_match`.
 - `unknown`: `review_no_match`.
 
 Notes:
+
 - `sure` results are auto-confirmed by `/api/recognition`, so confirming them usually returns `{"success": true, "message": "log da duoc xu ly"}`.
 - `employee_id` is required for `sure_wrong_choose` and `review_choose`.
-- `meeting_id` is optional. Send it when a review/confirm action should check the confirmed employee in to one selected meeting/event.
+- `meeting_id` is optional. Send it when a review/confirm action should check the confirmed employee in to one selected meeting.
 - When an action confirms an employee (`sure_ok`, `sure_wrong_choose`, `review_correct`, `review_choose`), the backend syncs daily attendance. Meeting check-in runs only for the supplied `meeting_id`; it does not scan all meetings by `camera_id`.
 - `review_no_match` and `sure_wrong_no_match` reject the log and can create an unknown queue item when the temporary vector is still available.
 
 Common errors:
+
 - `400`: invalid action, action does not match the recognition label, or required `employee_id` is missing.
 - `404`: `recognition_log_id` was not found.
 
@@ -330,6 +363,7 @@ Response example:
 ```
 
 Rules:
+
 - The account must be linked to an employee.
 - The employee must be a meeting participant.
 - The request must be submitted at least 30 minutes before `scheduled_start`.
@@ -349,6 +383,7 @@ Rules:
 ```
 
 Rules:
+
 - The meeting must be `in_progress` or `completed`.
 - The employee must be a meeting participant.
 - The participant must have checked in.
@@ -420,6 +455,7 @@ Response example:
   - `status`: optional attendance status.
 
 Common errors:
+
 - `400`: `date_from` is after `date_to`, or `status` is invalid.
 
 ### `POST /api/attendance/export`
@@ -575,6 +611,7 @@ All routes in this section require an authenticated active user.
   "date_to": "2026-05-26",
   "employee_id": 1,
   "camera_id": 2,
+  "event_id": 4,
   "result_label": "sure",
   "final_label": "confirmed",
   "format": "csv"
@@ -599,11 +636,82 @@ All routes in this section require an authenticated active user.
 - Deleted employees are always excluded.
 - Only `csv` is supported.
 
+## Events
+
+Events are named time windows without participant lists. They are used by tablet recognition to answer: "Which people appeared during Event X?"
+
+### `GET /api/events/active-public`
+
+- Public.
+- Intended for tablet event selection.
+- Returns only events where `is_active = true` and the current server time is inside `[starts_at, ends_at]`.
+
+### `GET /api/events/upcoming-public`
+
+- Public.
+- Intended for tablet event selection.
+- Query:
+  - `limit`: default `20`, min `1`, max `100`.
+- Returns active events that are currently running or will start within `event_tablet_lookahead_minutes`, ordered by `starts_at` ascending.
+- Admin can change `event_tablet_lookahead_minutes` through `PATCH /api/settings`. Default comes from `.env`.
+
+### `GET /api/events`
+
+- Roles: `admin`, `reviewer`.
+- Query:
+  - `date_from`: optional date.
+  - `date_to`: optional date.
+  - `active_only`: optional boolean. Defaults to `false`.
+  - `include_inactive`: optional boolean. Defaults to `false`.
+- `is_active = false` events are hidden by default. Use `include_inactive=true` only when an admin/reviewer screen explicitly needs to inspect deactivated events.
+- `active_only=true` returns only events currently inside their `[starts_at, ends_at]` window.
+
+### `POST /api/events`
+
+- Role: `admin`.
+- Body:
+
+```json
+{
+  "title": "Morning lobby event",
+  "description": "Track people crossing the lobby camera",
+  "starts_at": "2026-06-04T09:00:00Z",
+  "ends_at": "2026-06-04T11:00:00Z"
+}
+```
+
+- `ends_at` must be after `starts_at`.
+
+### `GET /api/events/{event_id}`
+
+- Roles: `admin`, `reviewer`.
+
+### `PATCH /api/events/{event_id}`
+
+- Role: `admin`.
+- Body fields are optional:
+
+```json
+{
+  "title": "Morning lobby event",
+  "description": "Updated note",
+  "starts_at": "2026-06-04T09:00:00Z",
+  "ends_at": "2026-06-04T11:00:00Z",
+  "is_active": true
+}
+```
+
+### `DELETE /api/events/{event_id}`
+
+- Role: `admin`.
+- Deactivates the event by setting `is_active = false`; it does not physically delete the row.
+
 ## Meetings
 
 Admin meeting APIs manage meeting metadata and participant lists. User self-service check-in, absence request, and check-out APIs are under `/api/me/meetings/{meeting_id}/...`.
 
 Meeting behavior:
+
 - `POST /api/meetings` can create a meeting and initial participants in one request through `employee_ids`.
 - Meeting invitations create in-app notifications for linked employee users and send email when SMTP is enabled.
 - Meeting attendance supports both check-in and check-out.
@@ -733,7 +841,9 @@ Response example:
 ### `GET /api/unknown-queue`
 
 - Roles: `admin`, `reviewer`.
-- Response items include `camera_id` when the unknown face came from a camera.
+- Query:
+  - `event_id`: optional integer. Filters unresolved unknown faces for one event.
+- Response items include `camera_id`, `event_id`, and `event_title` when the unknown face is linked to an event.
 
 ### `POST /api/unknown-queue/{queue_id}/assign`
 
@@ -747,7 +857,7 @@ Response example:
 ```
 
 - Deleted employees are rejected.
-- After assignment, meeting attendance is re-applied using the queue `first_seen_at` and `camera_id` if the assigned employee is in a linked meeting.
+- After assignment, the unknown queue item is resolved and a face vector is added to the selected employee. Event grouping remains available through the queue item's `event_id`.
 
 ### `POST /api/unknown-queue/{queue_id}/create`
 
@@ -894,11 +1004,13 @@ Response example:
   - `date_from`: optional date.
   - `date_to`: optional date.
   - `camera_id`: optional integer.
+  - `event_id`: optional integer.
   - `employee_id`: optional integer.
   - `result_label`: optional (`sure`, `review`, `unknown`).
   - `final_label`: optional (`confirmed`, `rejected`).
   - `limit`: default `100`, min `1`, max `500`.
 - Employee-name filtering is a frontend lookup flow: admin/reviewer first searches/selects the employee by name from the employee list API, then calls this endpoint with that employee's `employee_id`.
+- Event filtering is backend-side: call this endpoint with `event_id` to list people recognized during one event.
 - Deleted employees are excluded.
 
 ### `GET /api/recognition-logs/recent-public`
@@ -906,10 +1018,13 @@ Response example:
 - Public.
 - Intended for tablet recent-log display.
 - Query:
-  - `camera_id`: required integer.
+  - `camera_id`: optional integer.
+  - `event_id`: optional integer. Filters recent logs for one event.
+  - `default_event_only`: optional boolean. When `true`, returns only normal/default recognition logs where `event_id = null`.
   - `limit`: default `20`, min `1`, max `100`.
-- Only logs from the requested camera are returned.
-- The camera must exist and be active.
+- If no filter is sent, the endpoint returns recent logs across normal and event recognition.
+- Response items include `event_id`, which is `null` for normal/default recognition.
+- Unknown rows are included when `result_label = "unknown"`. Their `employee_id` and `employee_name` are `null`.
 
 ## Settings
 
@@ -931,9 +1046,12 @@ Response example:
   "upsert_min_vecs": 5,
   "dedup_threshold": 0.4,
   "image_retention_days": 7,
-  "recognition_log_cooldown_minutes": 15
+  "recognition_log_cooldown_minutes": 15,
+  "event_tablet_lookahead_minutes": 60
 }
 ```
+
+- `event_tablet_lookahead_minutes` controls how many minutes before `starts_at` an active event appears in `GET /api/events/upcoming-public`.
 
 ### `POST /api/settings/reset`
 
@@ -954,7 +1072,7 @@ Response example:
 ## Roles Summary
 
 - `admin`: all authenticated APIs.
-- `reviewer`: unknown queue, recognition logs, employee recognition history, and self-service APIs.
+- `reviewer`: events, unknown queue, recognition logs, employee recognition history, and self-service APIs.
 - `employee`: self-service APIs.
 - Self-service for all roles: profile, password, recognition logs today, attendance history, notifications, and meeting check-in/check-out.
 
@@ -994,6 +1112,13 @@ GET    /api/dashboard/camera-status
 POST   /api/export/attendance
 POST   /api/export/recognition-logs
 POST   /api/export/employees
+GET    /api/events/active-public
+GET    /api/events/upcoming-public
+GET    /api/events
+POST   /api/events
+GET    /api/events/{event_id}
+PATCH  /api/events/{event_id}
+DELETE /api/events/{event_id}
 POST   /api/meetings
 GET    /api/meetings
 GET    /api/meetings/{meeting_id}

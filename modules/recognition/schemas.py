@@ -31,6 +31,13 @@ class EmployeeBasic(BaseModel):
     full_name: str
 
 
+class EventBasic(BaseModel):
+    """Schema thong tin event dang active cho tablet popup."""
+
+    id: int
+    title: str
+
+
 class RecognizeResponse(BaseModel):
     """Schema ket qua nhan dien khuon mat tra ve tu API recognize."""
 
@@ -41,4 +48,6 @@ class RecognizeResponse(BaseModel):
     candidates: list[Candidate] | None = None
     auto_attendance: bool | None = None
     auto_meeting_checkin: int | None = None
+    event_id: int | None = None
+    event: EventBasic | None = None
     log_saved: bool | None = None

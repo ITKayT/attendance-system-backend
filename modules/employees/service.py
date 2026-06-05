@@ -18,7 +18,20 @@ async def list_employees(
     status_filter: str | None = None,
 ) -> list[EmployeeListItemResponse]:
     """Lay danh sach nhan vien kem avatar va so vector active."""
+    if status_filter is not None and status_filter not in {"active", "inactive"}:
+        raise HTTPException(status_code=400, detail="status chi ho tro active hoac inactive")
+
     rows = await repository.list_employee_records(db, status=status_filter)
+    return _build_employee_list_response(rows)
+
+
+async def list_active_public_employees(db: AsyncSession) -> list[EmployeeListItemResponse]:
+    """Lay danh sach nhan vien active cho man tablet chon lai nguoi dung."""
+    rows = await repository.list_employee_records(db, status="active")
+    return _build_employee_list_response(rows)
+
+
+def _build_employee_list_response(rows) -> list[EmployeeListItemResponse]:
     return [
         EmployeeListItemResponse(
             id=employee.id,

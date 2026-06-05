@@ -3,7 +3,6 @@ from datetime import date
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from modules.cameras import service as cameras_service
 from modules.employees import repository as employees_repository
 from modules.recognition_logs import repository
 from modules.admin.schemas import RecognitionLogItemResponse
@@ -17,9 +16,13 @@ async def list_recognition_logs(
     db: AsyncSession,
     date_value: date | None = None,
     camera_id: int | None = None,
+    event_id: int | None = None,
+    default_event_only: bool = False,
     employee_id: int | None = None,
     result_label: str | None = None,
     final_label: str | None = None,
+    include_pending: bool = True,
+    public_visible_only: bool = False,
     date_from: date | None = None,
     date_to: date | None = None,
     limit: int = 100,
@@ -35,24 +38,39 @@ async def list_recognition_logs(
         db=db,
         date_value=date_value,
         camera_id=camera_id,
+        event_id=event_id,
+        default_event_only=default_event_only,
         employee_id=employee_id,
         result_label=result_label,
         final_label=final_label,
+        include_pending=include_pending,
+        public_visible_only=public_visible_only,
         date_from=date_from,
         date_to=date_to,
         limit=limit,
     )
-    return [_build_recognition_log_response(log_entry, employee_name) for log_entry, employee_name in rows]
+    return [
+        _build_recognition_log_response(log_entry, employee_name, event_title)
+        for log_entry, employee_name, event_title in rows
+    ]
 
 
 async def list_recent_public_recognition_logs(
     db: AsyncSession,
-    camera_id: int,
+    camera_id: int | None = None,
+    event_id: int | None = None,
+    default_event_only: bool = False,
     limit: int = 20,
 ) -> list[RecognitionLogItemResponse]:
-    """Lay recognition logs gan day cua mot camera cho man hinh tablet."""
-    await cameras_service.ensure_active_camera(db=db, camera_id=camera_id)
-    return await list_recognition_logs(db=db, camera_id=camera_id, limit=limit)
+    """Lay recognition logs gan day cho man hinh tablet public."""
+    return await list_recognition_logs(
+        db=db,
+        camera_id=camera_id,
+        event_id=event_id,
+        default_event_only=default_event_only,
+        public_visible_only=True,
+        limit=limit,
+    )
 
 
 async def list_employee_recognition_logs(
@@ -79,11 +97,14 @@ async def list_employee_recognition_logs(
 def _build_recognition_log_response(
     log_entry,
     employee_name: str | None,
+    event_title: str | None,
 ) -> RecognitionLogItemResponse:
     """Doi ORM recognition log thanh response gon de FE dung cho bang log va lich su."""
     return RecognitionLogItemResponse(
         id=log_entry.id,
         camera_id=log_entry.camera_id,
+        event_id=log_entry.event_id,
+        event_title=event_title,
         captured_at=log_entry.captured_at,
         face_image_path=log_entry.face_image_path,
         face_image_url=build_image_url(log_entry.face_image_path),

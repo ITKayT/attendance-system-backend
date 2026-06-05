@@ -106,7 +106,7 @@ async def list_my_recognition_logs_today(
             final_label=log_entry.final_label,
             resolved_at=log_entry.resolved_at,
         )
-        for log_entry, _employee_name in rows
+        for log_entry, _employee_name, _event_title in rows
     ]
 
 

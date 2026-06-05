@@ -16,6 +16,8 @@ class UnknownQueueItemResponse(BaseModel):
 
     id: int
     camera_id: int | None = None
+    event_id: int | None = None
+    event_title: str | None = None
     image_path: str
     image_url: str | None = None
     attempt_count: int
@@ -59,6 +61,7 @@ class RuntimeSettingsResponse(BaseModel):
     dedup_threshold: float
     image_retention_days: int
     recognition_log_cooldown_minutes: int
+    event_tablet_lookahead_minutes: int
 
 
 class RuntimeSettingsUpdateRequest(BaseModel):
@@ -72,6 +75,7 @@ class RuntimeSettingsUpdateRequest(BaseModel):
     dedup_threshold: float | None = Field(default=None, ge=0, le=1)
     image_retention_days: int | None = Field(default=None, ge=1)
     recognition_log_cooldown_minutes: int | None = Field(default=None, ge=0)
+    event_tablet_lookahead_minutes: int | None = Field(default=None, ge=0)
 
 
 class CleanupRunResponse(BaseModel):
@@ -82,6 +86,10 @@ class CleanupRunResponse(BaseModel):
     deleted_resolved_unknown_queue: int
     deleted_orphan_qdrant_points: int
     deleted_unreferenced_files: int
+    auto_rejected_pending_recognition_logs: int
+    deleted_rejected_recognition_logs: int
+    deleted_read_notifications: int
+    deleted_empty_storage_dirs: int
     retention_days: int
 
 
@@ -90,6 +98,8 @@ class RecognitionLogItemResponse(BaseModel):
 
     id: int
     camera_id: int | None = None
+    event_id: int | None = None
+    event_title: str | None = None
     captured_at: datetime
     face_image_path: str | None = None
     face_image_url: str | None = None

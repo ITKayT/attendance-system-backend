@@ -20,9 +20,10 @@ async def list_employee_records(
         .group_by(Employee.id)
         .order_by(Employee.created_at.desc())
     )
-    query = query.where(Employee.status != "deleted")
     if status:
         query = query.where(Employee.status == status)
+    else:
+        query = query.where(Employee.status != "deleted")
 
     result = await db.execute(query)
     return list(result.all())

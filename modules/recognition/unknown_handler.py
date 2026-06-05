@@ -20,6 +20,7 @@ async def handle(
     vector: list[float],
     image_bytes: bytes,
     camera_id: int | str | None,
+    event_id: int | None,
     face_quality: float | None,
     top_score: float | None,
     dedup_threshold: float,
@@ -30,7 +31,12 @@ async def handle(
     if isinstance(camera_id, str):
         camera_id = int(camera_id)
 
-    result = await db.execute(select(UnknownQueue).where(UnknownQueue.resolved_at.is_(None)))
+    result = await db.execute(
+        select(UnknownQueue).where(
+            UnknownQueue.resolved_at.is_(None),
+            UnknownQueue.event_id == event_id,
+        )
+    )
     unresolved_list = result.scalars().all()
 
     best_match = None
@@ -63,6 +69,7 @@ async def handle(
     db.add(
         UnknownQueue(
             camera_id=camera_id,
+            event_id=event_id,
             image_path=await copy_to_unknown_queue(recognition_log_path),
             vector=vector,
             face_quality=effective_face_quality,
@@ -72,6 +79,7 @@ async def handle(
 
     log_entry = RecognitionLog(
         camera_id=camera_id,
+        event_id=event_id,
         face_image_path=recognition_log_path,
         result_label="unknown",
         top_score=top_score,

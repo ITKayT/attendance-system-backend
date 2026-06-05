@@ -17,6 +17,13 @@ from modules.recognition_logs import service as recognition_logs_service
 router = APIRouter()
 
 
+@router.get("/employees/active-public", response_model=list[EmployeeListItemResponse])
+async def get_active_public_employee_list(
+    db: AsyncSession = Depends(get_db),
+):
+    return await service.list_active_public_employees(db=db)
+
+
 @router.get("/employees", response_model=list[EmployeeListItemResponse])
 async def get_employee_list(
     status: str | None = None,

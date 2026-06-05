@@ -6,18 +6,30 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from modules.admin.schemas import UnknownQueueItemResponse
 from modules.employees import support as employee_support
 from modules.employees import repository as employees_repository
-from modules.meetings import service as meetings_service
 from modules.unknown_queue import repository
 from storage.image_store import build_image_url, copy_to_avatar
 
 
-async def list_unknown_queue(db: AsyncSession) -> list[UnknownQueueItemResponse]:
+async def list_unknown_queue(
+    db: AsyncSession,
+    event_id: int | None = None,
+    default_event_only: bool = False,
+) -> list[UnknownQueueItemResponse]:
     """Lay du lieu unknown queue de admin hoac reviewer hien thi len giao dien."""
-    records = await repository.list_unknown_queue_records(db)
+    if event_id is not None and default_event_only:
+        raise HTTPException(status_code=400, detail="Chi duoc dung event_id hoac default_event_only, khong dung ca hai")
+
+    rows = await repository.list_unknown_queue_records(
+        db,
+        event_id=event_id,
+        default_event_only=default_event_only,
+    )
     return [
         UnknownQueueItemResponse(
             id=record.id,
             camera_id=record.camera_id,
+            event_id=record.event_id,
+            event_title=event_title,
             image_path=record.image_path,
             image_url=build_image_url(record.image_path),
             attempt_count=record.attempt_count,
@@ -25,7 +37,7 @@ async def list_unknown_queue(db: AsyncSession) -> list[UnknownQueueItemResponse]
             last_seen_at=record.last_seen_at,
             face_quality=record.face_quality,
         )
-        for record in records
+        for record, event_title in rows
     ]
 
 
@@ -105,6 +117,8 @@ async def assign_unknown_queue(
     employee = await employees_repository.get_employee_record(db, employee_id)
     if not employee:
         raise HTTPException(status_code=404, detail="Khong tim thay nhan vien")
+    if employee.status != "active":
+        raise HTTPException(status_code=400, detail="Chi duoc gan unknown queue cho nhan vien dang active")
 
     await employee_support.create_face_vector_from_existing_source(
         db=db,
@@ -115,12 +129,6 @@ async def assign_unknown_queue(
         quality_score=unknown_record.face_quality,
     )
     unknown_record.resolved_at = func.now()
-    await meetings_service.apply_unknown_assignment_to_meetings(
-        db=db,
-        employee_id=employee_id,
-        first_seen_at=unknown_record.first_seen_at,
-        camera_id=unknown_record.camera_id,
-    )
     await db.commit()
     return True
 

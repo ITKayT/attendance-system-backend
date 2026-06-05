@@ -22,6 +22,7 @@ async def get_admin_settings(db: AsyncSession) -> RuntimeSettingsResponse:
         dedup_threshold=runtime.dedup_threshold,
         image_retention_days=runtime.image_retention_days,
         recognition_log_cooldown_minutes=runtime.recognition_log_cooldown_minutes,
+        event_tablet_lookahead_minutes=runtime.event_tablet_lookahead_minutes,
     )
 
 
@@ -51,6 +52,7 @@ async def reset_admin_settings(db: AsyncSession) -> RuntimeSettingsResponse:
         dedup_threshold=defaults.dedup_threshold,
         image_retention_days=defaults.image_retention_days,
         recognition_log_cooldown_minutes=defaults.recognition_log_cooldown_minutes,
+        event_tablet_lookahead_minutes=defaults.event_tablet_lookahead_minutes,
     )
 
 

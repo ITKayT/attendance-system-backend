@@ -26,6 +26,7 @@ Current backend flow:
 |   |-- cameras/
 |   |-- attendance/
 |   |-- dashboard/
+|   |-- events/
 |   |-- export/
 |   |-- recognition/
 |   |-- recognition_logs/
@@ -68,6 +69,7 @@ Current backend flow:
 - `modules.recognition.routes` at `/api/recognition` and `/api/recognition/confirm`
 - `modules.me.routes` at `/api/me/*`, including self-service meeting check-in/check-out/absence-request
 - `modules.notifications.routes` at `/api/me/notifications/*`
+- `modules.events.routes` at `/api/events/*`
 - `modules.meetings.routes` at `/api/meetings/*`
 - `modules.unknown_queue.routes` at `/api/unknown-queue/*`
 - `modules.employees.routes` at `/api/employees/*`
@@ -87,6 +89,7 @@ Domain routes call their matching service modules directly:
 - `modules.recognition.routes` -> `modules.recognition.service`
 - `modules.me.routes` -> `modules.me.service` and `modules.meetings.service`
 - `modules.notifications.routes` -> `modules.notifications.service`
+- `modules.events.routes` -> `modules.events.service`
 - `modules.meetings.routes` -> `modules.meetings.service`
 - `modules.employees.routes` -> `modules.employees.service`
 - `modules.users.routes` -> `modules.users.service`
@@ -101,6 +104,7 @@ Active repository/query modules:
 - `modules.employees.repository`
 - `modules.users.repository`
 - `modules.cameras.repository`
+- `modules.events.repository`
 - `modules.meetings.repository`
 - `modules.unknown_queue.repository`
 - `modules.recognition_logs.repository`

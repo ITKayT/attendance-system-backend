@@ -21,6 +21,7 @@ async def find_recent_employee_log(
         select(RecognitionLog)
         .where(
             RecognitionLog.employee_id == employee_id,
+            RecognitionLog.final_label == "confirmed",
             RecognitionLog.captured_at >= cutoff,
         )
         .order_by(RecognitionLog.captured_at.desc(), RecognitionLog.id.desc())

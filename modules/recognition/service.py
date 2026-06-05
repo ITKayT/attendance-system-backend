@@ -1,5 +1,5 @@
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -9,7 +9,7 @@ from infrastructure.database.models import Employee, FaceVector, RecognitionLog,
 from infrastructure.settings.runtime_settings import get_runtime_settings
 from infrastructure.vector_db.qdrant_client import upsert_vector
 from modules.attendance import service as attendance_service
-from modules.cameras import service as cameras_service
+from modules.events import service as events_service
 from modules.meetings import service as meetings_service
 from modules.recognition.orchestrator import process_recognition
 from modules.recognition.runtime_store import temp_vectors
@@ -39,13 +39,13 @@ async def recognize_face(
     image_bytes: bytes,
     camera_id: int | str | None,
     meeting_id: int | str | None = None,
+    event_id: int | str | None = None,
     filename: str = "image.jpg",
     content_type: str = "image/jpeg",
 ) -> RecognizeResponse:
     normalized_camera_id = _normalize_camera_id(camera_id)
     normalized_meeting_id = _normalize_meeting_id(meeting_id)
-    if normalized_camera_id is not None:
-        await cameras_service.ensure_active_camera(db=db, camera_id=normalized_camera_id)
+    normalized_event_id = _normalize_event_id(event_id)
     if normalized_meeting_id is not None:
         await meetings_service.ensure_recognition_meeting_context(
             db=db,
@@ -53,16 +53,30 @@ async def recognize_face(
             camera_id=normalized_camera_id,
         )
 
+    captured_at = datetime.now(tz=timezone.utc)
+    active_event = await events_service.resolve_active_event_for_recognition(
+        db=db,
+        event_id=normalized_event_id,
+        captured_at=captured_at,
+    )
+    active_event_id = active_event.id if active_event else None
+
     result = await process_recognition(
         db=db,
         image_bytes=image_bytes,
         camera_id=normalized_camera_id,
+        event_id=active_event_id,
         filename=filename,
         content_type=content_type,
     )
 
     if result["label"] == "no_face":
-        return RecognizeResponse(label="no_face", log_saved=False)
+        return RecognizeResponse(
+            label="no_face",
+            event_id=active_event_id,
+            event=_build_event_basic(active_event),
+            log_saved=False,
+        )
 
     await db.commit()
 
@@ -85,9 +99,8 @@ async def recognize_face(
             }
 
     # --- Auto-actions cho kết quả "sure" (auto-confirmed) ---
-    if result["label"] == "sure" and emp_id:
+    if False and result["label"] == "sure" and emp_id:
         log_id = result.get("recognition_log_id")
-        now = datetime.now(tz=timezone.utc)
 
         # 1. Auto-upsert vector để cải thiện nhận diện
         temp_entry = temp_vectors.get(log_id)
@@ -113,7 +126,7 @@ async def recognize_face(
                 db=db,
                 employee_id=emp_id,
                 recognition_log_id=log_id,
-                captured_at=now,
+                captured_at=captured_at,
             )
         except Exception:
             logger.warning("Auto attendance that bai cho employee %s", emp_id, exc_info=True)
@@ -126,7 +139,7 @@ async def recognize_face(
                     meeting_id=normalized_meeting_id,
                     employee_id=emp_id,
                     recognition_log_id=log_id,
-                    captured_at=now,
+                    captured_at=captured_at,
                     camera_id=normalized_camera_id,
                 )
             except HTTPException:
@@ -147,6 +160,8 @@ async def recognize_face(
         candidates=result.get("candidates"),
         auto_attendance=auto_attendance,
         auto_meeting_checkin=auto_meeting_checkin,
+        event_id=active_event_id,
+        event=_build_event_basic(active_event),
         log_saved=result.get("log_saved"),
     )
 
@@ -178,37 +193,29 @@ async def confirm_recognition(
 
     log_entry.resolved_at = func.now()
     confirmed_employee_id: int | None = None
+    duplicate_message: str | None = None
 
     if req.action == "sure_ok":
-        log_entry.final_label = "confirmed"
-        confirmed_employee_id = log_entry.employee_id
-        if vector:
-            await _handle_selective_upsert(
-                db=db,
-                emp_id=log_entry.employee_id,
-                vector=vector,
-                source="auto_sure",
-                score=log_entry.top_score,
-                source_image_path=log_entry.face_image_path,
-                quality_score=face_quality,
-            )
+        confirmed_employee_id, duplicate_message = await _confirm_employee_if_not_duplicate(
+            db=db,
+            log_entry=log_entry,
+            employee_id=log_entry.employee_id,
+            vector=vector,
+            face_quality=face_quality,
+            source="auto_sure",
+        )
 
     elif req.action == "sure_wrong_choose":
         if not req.employee_id:
             raise HTTPException(status_code=400, detail="action='sure_wrong_choose' yeu cau employee_id")
-        log_entry.employee_id = req.employee_id
-        log_entry.final_label = "confirmed"
-        confirmed_employee_id = req.employee_id
-        if vector:
-            await _handle_selective_upsert(
-                db=db,
-                emp_id=req.employee_id,
-                vector=vector,
-                source="manual",
-                score=log_entry.top_score,
-                source_image_path=log_entry.face_image_path,
-                quality_score=face_quality,
-            )
+        confirmed_employee_id, duplicate_message = await _confirm_employee_if_not_duplicate(
+            db=db,
+            log_entry=log_entry,
+            employee_id=req.employee_id,
+            vector=vector,
+            face_quality=face_quality,
+            source="manual",
+        )
 
     elif req.action == "sure_wrong_no_match":
         log_entry.final_label = "rejected"
@@ -216,6 +223,7 @@ async def confirm_recognition(
         if vector:
             new_uq = UnknownQueue(
                 camera_id=log_entry.camera_id,
+                event_id=log_entry.event_id,
                 image_path=await copy_to_unknown_queue(log_entry.face_image_path),
                 vector=vector,
                 face_quality=face_quality,
@@ -224,35 +232,26 @@ async def confirm_recognition(
             db.add(new_uq)
 
     elif req.action == "review_correct":
-        log_entry.final_label = "confirmed"
-        confirmed_employee_id = log_entry.employee_id
-        if vector:
-            await _handle_selective_upsert(
-                db=db,
-                emp_id=log_entry.employee_id,
-                vector=vector,
-                source="auto_reviewed",
-                score=log_entry.top_score,
-                source_image_path=log_entry.face_image_path,
-                quality_score=face_quality,
-            )
+        confirmed_employee_id, duplicate_message = await _confirm_employee_if_not_duplicate(
+            db=db,
+            log_entry=log_entry,
+            employee_id=log_entry.employee_id,
+            vector=vector,
+            face_quality=face_quality,
+            source="auto_reviewed",
+        )
 
     elif req.action == "review_choose":
         if not req.employee_id:
             raise HTTPException(status_code=400, detail="action='review_choose' yeu cau employee_id")
-        log_entry.employee_id = req.employee_id
-        log_entry.final_label = "confirmed"
-        confirmed_employee_id = req.employee_id
-        if vector:
-            await _handle_selective_upsert(
-                db=db,
-                emp_id=req.employee_id,
-                vector=vector,
-                source="manual",
-                score=log_entry.top_score,
-                source_image_path=log_entry.face_image_path,
-                quality_score=face_quality,
-            )
+        confirmed_employee_id, duplicate_message = await _confirm_employee_if_not_duplicate(
+            db=db,
+            log_entry=log_entry,
+            employee_id=req.employee_id,
+            vector=vector,
+            face_quality=face_quality,
+            source="manual",
+        )
 
     elif req.action == "review_no_match":
         log_entry.final_label = "rejected"
@@ -260,6 +259,7 @@ async def confirm_recognition(
         if vector:
             new_uq = UnknownQueue(
                 camera_id=log_entry.camera_id,
+                event_id=log_entry.event_id,
                 image_path=await copy_to_unknown_queue(log_entry.face_image_path),
                 vector=vector,
                 face_quality=face_quality,
@@ -306,7 +306,87 @@ async def confirm_recognition(
     if req.recognition_log_id in temp_vectors:
         del temp_vectors[req.recognition_log_id]
 
-    return ConfirmResponse(success=True)
+    return ConfirmResponse(success=True, message=duplicate_message)
+
+
+async def _confirm_employee_if_not_duplicate(
+    db: AsyncSession,
+    log_entry: RecognitionLog,
+    employee_id: int | None,
+    vector: list[float] | None,
+    face_quality: float | None,
+    source: str,
+) -> tuple[int | None, str | None]:
+    if not employee_id:
+        raise HTTPException(status_code=400, detail="Khong co employee_id de confirm")
+
+    log_entry.employee_id = employee_id
+    duplicate_log_id = await _find_existing_confirmed_log_id(
+        db=db,
+        log_entry=log_entry,
+        employee_id=employee_id,
+    )
+    if duplicate_log_id is not None:
+        log_entry.final_label = "rejected"
+        return None, "employee da co confirmed log trong cooldown/event, log hien tai khong duoc confirm duplicate"
+
+    log_entry.final_label = "confirmed"
+    if vector:
+        await _handle_selective_upsert(
+            db=db,
+            emp_id=employee_id,
+            vector=vector,
+            source=source,
+            score=log_entry.top_score,
+            source_image_path=log_entry.face_image_path,
+            quality_score=face_quality,
+        )
+    return employee_id, None
+
+
+async def _find_existing_confirmed_log_id(
+    db: AsyncSession,
+    log_entry: RecognitionLog,
+    employee_id: int,
+) -> int | None:
+    if log_entry.event_id is not None:
+        result = await db.execute(
+            select(RecognitionLog.id)
+            .where(
+                RecognitionLog.id != log_entry.id,
+                RecognitionLog.event_id == log_entry.event_id,
+                RecognitionLog.employee_id == employee_id,
+                RecognitionLog.final_label == "confirmed",
+            )
+            .limit(1)
+        )
+        return result.scalar_one_or_none()
+
+    runtime_settings = await get_runtime_settings(db)
+    if runtime_settings.recognition_log_cooldown_minutes <= 0:
+        return None
+
+    captured_at = log_entry.captured_at or datetime.now(timezone.utc)
+    cutoff = captured_at - timedelta(minutes=runtime_settings.recognition_log_cooldown_minutes)
+    query = (
+        select(RecognitionLog.id)
+        .where(
+            RecognitionLog.id != log_entry.id,
+            RecognitionLog.employee_id == employee_id,
+            RecognitionLog.final_label == "confirmed",
+            RecognitionLog.captured_at >= cutoff,
+            RecognitionLog.captured_at <= captured_at,
+        )
+        .order_by(RecognitionLog.captured_at.desc(), RecognitionLog.id.desc())
+        .limit(1)
+    )
+    if log_entry.camera_id is None:
+        query = query.where(RecognitionLog.camera_id.is_(None))
+    else:
+        query = query.where(RecognitionLog.camera_id == log_entry.camera_id)
+
+    result = await db.execute(query)
+    return result.scalar_one_or_none()
 
 
 async def _handle_selective_upsert(
@@ -368,3 +448,21 @@ def _normalize_meeting_id(meeting_id: int | str | None) -> int | None:
         return int(meeting_id)
     except (TypeError, ValueError) as exc:
         raise HTTPException(status_code=400, detail="meeting_id khong hop le") from exc
+
+
+def _normalize_event_id(event_id: int | str | None) -> int | None:
+    if event_id in (None, ""):
+        return None
+    try:
+        return int(event_id)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail="event_id khong hop le") from exc
+
+
+def _build_event_basic(event) -> dict | None:
+    if event is None:
+        return None
+    return {
+        "id": event.id,
+        "title": event.title,
+    }

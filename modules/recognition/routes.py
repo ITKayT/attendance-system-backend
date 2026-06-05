@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from infrastructure.ai_client import AIClientError
@@ -15,6 +15,10 @@ async def recognize_face(
     image: UploadFile = File(...),
     camera_id: str | None = Form(None),
     meeting_id: str | None = Form(None),
+    event_id: str | None = Form(None),
+    event_id_camel: str | None = Form(None, alias="eventId"),
+    event_id_query: str | None = Query(None, alias="event_id"),
+    event_id_query_camel: str | None = Query(None, alias="eventId"),
     db: AsyncSession = Depends(get_db),
 ):
     try:
@@ -30,11 +34,18 @@ async def recognize_face(
         except ValueError as exc:
             raise HTTPException(status_code=400, detail="meeting_id khong hop le") from exc
 
+        raw_event_id = _first_non_empty(event_id, event_id_camel, event_id_query, event_id_query_camel)
+        try:
+            normalized_event_id = int(raw_event_id) if raw_event_id else None
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="event_id khong hop le") from exc
+
         return await service.recognize_face(
             db=db,
             image_bytes=image_bytes,
             camera_id=normalized_camera_id,
             meeting_id=normalized_meeting_id,
+            event_id=normalized_event_id,
             filename=image.filename or "image.jpg",
             content_type=image.content_type or "image/jpeg",
         )
@@ -42,6 +53,13 @@ async def recognize_face(
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
     except HTTPException:
         raise
+
+
+def _first_non_empty(*values: str | None) -> str | None:
+    for value in values:
+        if value and value.strip():
+            return value.strip()
+    return None
 
 
 @confirm_router.post("/recognition/confirm", response_model=ConfirmResponse)
