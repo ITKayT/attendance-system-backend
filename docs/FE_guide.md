@@ -35,7 +35,7 @@ The detailed contract is in [API_DOC.md](./API_DOC.md). This file focuses on bui
 - Use a card list with a large image, `attempt_count`, first-seen time, and last-seen time.
 - Provide fast actions: assign to an existing employee, create a new employee, or reject.
 - Use a modal for employee selection and only show active employees. Assigning unknown queue to inactive/deleted employees is rejected by the backend.
-- Use `event_id` filtering when processing unknown faces from one event. Use `default_event_only=true` when processing normal/default unknown faces with no selected event. Queue items include `event_title` for display.
+- Use `event_id` filtering when processing unknown faces from one event. Use `event_scope=default` for normal/default unknown faces with no selected event, and `event_scope=inactive` for unresolved unknown faces from inactive events. Queue items include `event_title` for display.
 - Add sorting by `last_seen_at` or `attempt_count`.
 
 ## Employee UX

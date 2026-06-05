@@ -13,16 +13,22 @@ from storage.image_store import build_image_url, copy_to_avatar
 async def list_unknown_queue(
     db: AsyncSession,
     event_id: int | None = None,
+    event_scope: str | None = None,
     default_event_only: bool = False,
 ) -> list[UnknownQueueItemResponse]:
     """Lay du lieu unknown queue de admin hoac reviewer hien thi len giao dien."""
-    if event_id is not None and default_event_only:
-        raise HTTPException(status_code=400, detail="Chi duoc dung event_id hoac default_event_only, khong dung ca hai")
+    normalized_scope = event_scope
+    if default_event_only:
+        normalized_scope = "default"
+    if normalized_scope is not None and normalized_scope not in {"default", "inactive"}:
+        raise HTTPException(status_code=400, detail="event_scope chi ho tro default hoac inactive")
+    if event_id is not None and normalized_scope is not None:
+        raise HTTPException(status_code=400, detail="Chi duoc dung event_id hoac event_scope, khong dung ca hai")
 
     rows = await repository.list_unknown_queue_records(
         db,
         event_id=event_id,
-        default_event_only=default_event_only,
+        event_scope=normalized_scope,
     )
     return [
         UnknownQueueItemResponse(

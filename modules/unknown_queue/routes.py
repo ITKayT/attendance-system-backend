@@ -19,6 +19,7 @@ class AssignRequest(BaseModel):
 @router.get("/unknown-queue", response_model=list[UnknownQueueItemResponse])
 async def get_unknown_queue(
     event_id: int | None = Query(default=None),
+    event_scope: str | None = Query(default=None),
     default_event_only: bool = Query(default=False),
     db: AsyncSession = Depends(get_db),
     _current_user=Depends(require_roles("admin", "reviewer")),
@@ -26,6 +27,7 @@ async def get_unknown_queue(
     return await service.list_unknown_queue(
         db=db,
         event_id=event_id,
+        event_scope=event_scope,
         default_event_only=default_event_only,
     )
 

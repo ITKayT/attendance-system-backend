@@ -26,7 +26,7 @@
   - Pending `sure` and `review` logs do not trigger cooldown/event duplicate blocking.
 - Updated unknown queue behavior:
   - Unknown queue records store nullable `event_id`.
-  - Queue listing supports all pending unresolved items, filter by `event_id`, and `default_event_only=true` for default/no-event queue items.
+  - Queue listing supports all pending unresolved items, filter by `event_id`, `event_scope=default` for no-event items, and `event_scope=inactive` for items from inactive events.
   - Queue response includes `event_title` so FE can display the linked event directly.
   - Unknown deduplication is scoped by event.
   - Assign/create/reject resolves queue item by setting `resolved_at`.

@@ -7,7 +7,7 @@ from infrastructure.database.models import Event, UnknownQueue
 async def list_unknown_queue_records(
     db: AsyncSession,
     event_id: int | None = None,
-    default_event_only: bool = False,
+    event_scope: str | None = None,
 ) -> list[tuple[UnknownQueue, str | None]]:
     query = (
         select(UnknownQueue, Event.title)
@@ -17,8 +17,10 @@ async def list_unknown_queue_records(
     )
     if event_id is not None:
         query = query.where(UnknownQueue.event_id == event_id)
-    elif default_event_only:
+    elif event_scope == "default":
         query = query.where(UnknownQueue.event_id.is_(None))
+    elif event_scope == "inactive":
+        query = query.where(UnknownQueue.event_id.is_not(None), Event.is_active.is_(False))
     result = await db.execute(query)
     return list(result.all())
 

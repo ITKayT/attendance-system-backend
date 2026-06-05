@@ -843,6 +843,11 @@ Response example:
 - Roles: `admin`, `reviewer`.
 - Query:
   - `event_id`: optional integer. Filters unresolved unknown faces for one event.
+  - `event_scope`: optional. Supported values:
+    - `default`: unresolved unknown faces from normal/default recognition where `event_id = null`.
+    - `inactive`: unresolved unknown faces from all inactive events.
+- If no filter is sent, the endpoint returns all unresolved unknown faces across default, active events, and inactive events.
+- Do not send `event_id` and `event_scope` together.
 - Response items include `camera_id`, `event_id`, and `event_title` when the unknown face is linked to an event.
 
 ### `POST /api/unknown-queue/{queue_id}/assign`
