@@ -4,16 +4,15 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from infrastructure.database.models import Camera, Employee, Meeting, MeetingParticipant, Notification, User
+from modules.meetings.enums import MeetingStatus, ParticipantStatus
 
 EARLY_CHECKIN_WINDOW = timedelta(minutes=30)
 POST_END_MATCH_WINDOW = timedelta(days=1)
-
 
 async def get_meeting_record(db: AsyncSession, meeting_id: int) -> Meeting | None:
     query = select(Meeting).where(Meeting.id == meeting_id)
     result = await db.execute(query)
     return result.scalar_one_or_none()
-
 
 async def list_meeting_records(
     db: AsyncSession,
@@ -43,7 +42,6 @@ async def list_meeting_records(
     result = await db.execute(query)
     return list(result.all())
 
-
 async def list_meeting_participants(
     db: AsyncSession,
     meeting_id: int,
@@ -70,7 +68,6 @@ async def get_meeting_participant(
     result = await db.execute(query)
     return result.scalar_one_or_none()
 
-
 async def create_meeting_record(
     db: AsyncSession,
     title: str,
@@ -89,12 +86,11 @@ async def create_meeting_record(
         location=location,
         camera_id=camera_id,
         created_by=created_by,
-        status="scheduled",
+        status=MeetingStatus.SCHEDULED,
     )
     db.add(meeting)
     await db.flush()
     return meeting
-
 
 async def create_meeting_participants(
     db: AsyncSession,
@@ -106,13 +102,12 @@ async def create_meeting_participants(
         participant = MeetingParticipant(
             meeting_id=meeting_id,
             employee_id=employee_id,
-            status="invited",
+            status=ParticipantStatus.INVITED,
         )
         db.add(participant)
         participants.append(participant)
     await db.flush()
     return participants
-
 
 async def delete_meeting_participant(
     db: AsyncSession,
@@ -126,7 +121,6 @@ async def delete_meeting_participant(
         )
     )
 
-
 async def list_existing_employee_ids(
     db: AsyncSession,
     employee_ids: list[int],
@@ -135,11 +129,10 @@ async def list_existing_employee_ids(
         return set()
     query = select(Employee.id).where(
         Employee.id.in_(employee_ids),
-        Employee.status != "deleted",
+        Employee.status != "deleted",  # Employee status not in meetings enums scope
     )
     result = await db.execute(query)
     return {row[0] for row in result.all()}
-
 
 async def list_users_by_employee_ids(db: AsyncSession, employee_ids: list[int]) -> list[User]:
     """Lấy danh sách user đang hoạt động theo danh sách employee_id."""
@@ -152,12 +145,10 @@ async def list_users_by_employee_ids(db: AsyncSession, employee_ids: list[int]) 
     result = await db.execute(query)
     return list(result.scalars().all())
 
-
 async def get_camera_record(db: AsyncSession, camera_id: int) -> Camera | None:
     query = select(Camera).where(Camera.id == camera_id)
     result = await db.execute(query)
     return result.scalar_one_or_none()
-
 
 async def update_participant_checkin(
     db: AsyncSession,
@@ -190,7 +181,6 @@ async def update_participant_status(
     await db.flush()
     return participant
 
-
 async def update_participant_checkout(
     db: AsyncSession,
     participant: MeetingParticipant,
@@ -206,7 +196,6 @@ async def update_participant_checkout(
     await db.flush()
     return participant
 
-
 async def list_active_meetings_by_camera(
     db: AsyncSession,
     camera_id: int,
@@ -215,14 +204,13 @@ async def list_active_meetings_by_camera(
     """Lay meeting theo camera co the cap nhat attendance tai thoi diem capture."""
     query = select(Meeting).where(
         Meeting.camera_id == camera_id,
-        Meeting.status.in_(["scheduled", "in_progress", "completed"]),
+        Meeting.status.in_([MeetingStatus.SCHEDULED, MeetingStatus.IN_PROGRESS, MeetingStatus.COMPLETED]),
         Meeting.scheduled_start <= captured_at + EARLY_CHECKIN_WINDOW,
         Meeting.scheduled_end.is_not(None),
         Meeting.scheduled_end >= captured_at - POST_END_MATCH_WINDOW,
     )
     result = await db.execute(query)
     return list(result.scalars().all())
-
 
 async def list_candidate_meetings_for_employee_seen_at(
     db: AsyncSession,
@@ -236,7 +224,7 @@ async def list_candidate_meetings_for_employee_seen_at(
         .join(MeetingParticipant, MeetingParticipant.meeting_id == Meeting.id)
         .where(
             MeetingParticipant.employee_id == employee_id,
-            Meeting.status.in_(["scheduled", "in_progress", "completed"]),
+            Meeting.status.in_([MeetingStatus.SCHEDULED, MeetingStatus.IN_PROGRESS, MeetingStatus.COMPLETED]),
             Meeting.scheduled_start <= seen_at + EARLY_CHECKIN_WINDOW,
             Meeting.scheduled_end.is_not(None),
             Meeting.scheduled_end >= seen_at - POST_END_MATCH_WINDOW,
@@ -246,7 +234,6 @@ async def list_candidate_meetings_for_employee_seen_at(
         query = query.where(Meeting.camera_id == camera_id)
     result = await db.execute(query)
     return list(result.scalars().all())
-
 
 async def mark_unchecked_participants_absent(
     db: AsyncSession,
@@ -258,12 +245,11 @@ async def mark_unchecked_participants_absent(
         .where(
             MeetingParticipant.meeting_id == meeting_id,
             MeetingParticipant.check_in_time.is_(None),
-            MeetingParticipant.status == "invited",
+            MeetingParticipant.status == ParticipantStatus.INVITED,
         )
-        .values(status="absent")
+        .values(status=ParticipantStatus.ABSENT)
     )
     return int(result.rowcount or 0)
-
 
 async def create_notifications(
     db: AsyncSession,
@@ -285,7 +271,6 @@ async def create_notifications(
             )
         )
     await db.flush()
-
 
 def _build_day_range(target_date: date) -> tuple[datetime, datetime]:
     start_dt = datetime.combine(target_date, time.min)

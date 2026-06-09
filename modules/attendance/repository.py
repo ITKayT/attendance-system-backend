@@ -1,14 +1,13 @@
 from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta
-from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from infrastructure.database.models import AttendanceRecord, Employee, RecognitionLog, WorkSchedule
-
-LOCAL_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
+from modules.attendance.enums import EmployeeStatus, RecognitionLabel
+from modules.attendance.helpers import LOCAL_TZ
 
 
 async def list_attendance_records(
@@ -22,7 +21,7 @@ async def list_attendance_records(
     query = (
         select(AttendanceRecord, Employee.full_name)
         .join(Employee, Employee.id == AttendanceRecord.employee_id)
-        .where(Employee.status != "deleted")
+        .where(Employee.status != EmployeeStatus.DELETED)
         .order_by(AttendanceRecord.date.desc(), AttendanceRecord.id.desc())
     )
 
@@ -87,14 +86,14 @@ async def create_attendance_record(
 
 async def list_active_employees(db: AsyncSession) -> list[Employee]:
     """Lấy danh sách nhân viên đang hoạt động."""
-    query = select(Employee).where(Employee.status == "active").order_by(Employee.id.asc())
+    query = select(Employee).where(Employee.status == EmployeeStatus.ACTIVE).order_by(Employee.id.asc())
     result = await db.execute(query)
     return list(result.scalars().all())
 
 
 async def get_employee_by_id(db: AsyncSession, employee_id: int) -> Employee | None:
     """Lấy thông tin nhân viên theo id."""
-    query = select(Employee).where(Employee.id == employee_id, Employee.status != "deleted")
+    query = select(Employee).where(Employee.id == employee_id, Employee.status != EmployeeStatus.DELETED)
     result = await db.execute(query)
     return result.scalar_one_or_none()
 
@@ -110,7 +109,7 @@ async def list_confirmed_logs_for_employee_date(
         select(RecognitionLog)
         .where(
             RecognitionLog.employee_id == employee_id,
-            RecognitionLog.final_label == "confirmed",
+            RecognitionLog.final_label == RecognitionLabel.CONFIRMED,
             RecognitionLog.captured_at >= start_dt,
             RecognitionLog.captured_at < end_dt,
         )
@@ -140,7 +139,7 @@ async def list_confirmed_logs_for_date_range(
         select(RecognitionLog)
         .where(
             RecognitionLog.employee_id.in_(employee_ids),
-            RecognitionLog.final_label == "confirmed",
+            RecognitionLog.final_label == RecognitionLabel.CONFIRMED,
             RecognitionLog.captured_at >= start_dt,
             RecognitionLog.captured_at < end_dt,
         )

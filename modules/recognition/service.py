@@ -99,7 +99,7 @@ async def recognize_face(
             }
 
     # --- Auto-actions cho kết quả "sure" (auto-confirmed) ---
-    if False and result["label"] == "sure" and emp_id:
+    if result["label"] == "sure" and emp_id:
         log_id = result.get("recognition_log_id")
 
         # 1. Auto-upsert vector để cải thiện nhận diện
