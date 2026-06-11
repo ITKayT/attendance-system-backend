@@ -1,6 +1,7 @@
 # PROGRESS
 
 ## Current / Completed
+- Updated README.md setup guide: clarified external AI Server host configuration, added local environment seed/bootstrap run commands, and added a verification testing section.
 - Added Event flow separate from Meeting:
   - Event is a named time window, no participant list.
   - Tablet can run recognition with no event (`event_id=null`) or with a selected event (`event_id=<id>`).
