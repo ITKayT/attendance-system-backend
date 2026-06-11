@@ -220,7 +220,15 @@ async def checkin_participant(
     """Điểm danh check-in cho nhân viên tham gia cuộc họp."""
     meeting = await _get_meeting_or_404(db, meeting_id)
     ensure_meeting_allows_checkin(meeting)
-    participant = await _get_participant_or_404(db, meeting_id, employee_id)
+    participant = await repository.get_meeting_participant(db=db, meeting_id=meeting_id, employee_id=employee_id)
+    if not participant:
+        created = await repository.create_meeting_participants(
+            db=db, meeting_id=meeting_id, employee_ids=[employee_id]
+        )
+        participant = created[0] if created else None
+        if not participant:
+            raise HTTPException(status_code=500, detail="Không thể khởi tạo thông tin tham gia cuộc họp")
+
 
     if participant.check_in_time is not None:
         raise HTTPException(status_code=400, detail="Nhan vien da check-in truoc do")

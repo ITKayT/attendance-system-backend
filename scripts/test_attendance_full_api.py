@@ -225,10 +225,10 @@ def run_meeting_attendance_cases(config: ApiConfig, admin_token: str, employee_t
         require_dict,
     )
     expect(
-        "non-participant cannot self check-in",
+        "non-participant self check-in succeeds (auto-added)",
         request_json("POST", config.base_url, f"/me/meetings/{meeting_id}/checkin", token=second_token),
-        404,
-        require_dict,
+        200,
+        require_success,
     )
     expect(
         "participant self check-in succeeds",
@@ -252,7 +252,7 @@ def run_meeting_attendance_cases(config: ApiConfig, admin_token: str, employee_t
         "meeting attendance reflects present participant",
         request_json("GET", config.base_url, f"/meetings/{meeting_id}/attendance", token=admin_token),
         200,
-        lambda body: assert_meeting_attendance_counts(body, present=1, invited=0),
+        lambda body: assert_meeting_attendance_counts(body, present=2, invited=0),
     )
     expect(
         "participant self check-out succeeds",
