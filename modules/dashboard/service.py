@@ -50,6 +50,7 @@ async def get_attendance_trend(
             absent=int(row[3] or 0),
             early_leave=int(row[4] or 0),
             half_day=int(row[5] or 0),
+            excused=int(row[6] or 0),
         )
         for row in rows
     ]
