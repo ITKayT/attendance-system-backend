@@ -6,6 +6,7 @@ class AttendanceStatus(StrEnum):
     ON_TIME = "on_time"
     LATE = "late"
     ABSENT = "absent"
+    EXCUSED = "excused"
     HALF_DAY = "half_day"
     EARLY_LEAVE = "early_leave"
 

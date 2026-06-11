@@ -221,6 +221,9 @@ async def _upsert_daily_record(
     log_id = check_in_log.id if check_in_log else None
 
     if existing:
+        # Giữ nguyên status excused nếu không có check-in (người đã báo vắng có phép)
+        if existing.status == "excused" and check_in_time is None:
+            return
         existing.check_in_time = check_in_time
         existing.check_out_time = None
         existing.check_in_log_id = log_id
@@ -244,3 +247,71 @@ async def _resolve_target_employees(db: AsyncSession, employee_id: int | None) -
     if not employee:
         raise HTTPException(status_code=404, detail="Không tìm thấy nhân viên")
     return [employee]
+
+
+async def request_absence(
+    db: AsyncSession,
+    current_user: User,
+    target_date: date,
+    reason: str,
+) -> AttendanceListItemResponse:
+    """Nhân viên tự báo vắng có phép cho một ngày cụ thể."""
+    if not current_user.employee_id:
+        raise HTTPException(status_code=400, detail="Tài khoản chưa gắn với nhân viên")
+
+    employee_id = current_user.employee_id
+    today = date.today()
+
+    if target_date < today:
+        raise HTTPException(status_code=400, detail="Không thể báo vắng cho ngày đã qua")
+
+    existing = await repository.get_attendance_record(db, employee_id, target_date)
+    if existing:
+        if existing.check_in_time is not None:
+            raise HTTPException(status_code=400, detail="Đã check-in trong ngày này, không thể báo vắng")
+        if existing.status == "excused":
+            raise HTTPException(status_code=400, detail="Đã báo vắng có phép cho ngày này rồi")
+        # Cập nhật record hiện tại thành excused
+        existing.status = "excused"
+        existing.note = reason
+    else:
+        # Tạo record mới với status excused
+        existing = await repository.create_attendance_record(
+            db=db, employee_id=employee_id, target_date=target_date,
+            check_in_time=None, check_out_time=None,
+            check_in_log_id=None, check_out_log_id=None,
+            status="excused", work_hours=None, note=reason,
+        )
+
+    await db.commit()
+    await db.refresh(existing)
+
+    emp = await repository.get_employee_by_id(db, employee_id)
+    return build_attendance_item(existing, emp.full_name if emp else None)
+
+
+async def admin_update_attendance(
+    db: AsyncSession,
+    record_id: int,
+    status: str | None = None,
+    note: str | None = None,
+) -> AttendanceListItemResponse:
+    """Admin cập nhật trạng thái hoặc ghi chú cho bản ghi điểm danh."""
+    if status:
+        validate_status(status)
+
+    record = await repository.get_attendance_record_by_id(db, record_id)
+    if not record:
+        raise HTTPException(status_code=404, detail="Không tìm thấy bản ghi điểm danh")
+
+    if status is not None:
+        record.status = status
+    if note is not None:
+        record.note = note
+
+    await db.commit()
+    await db.refresh(record)
+
+    emp = await repository.get_employee_by_id(db, record.employee_id)
+    return build_attendance_item(record, emp.full_name if emp else None)
+

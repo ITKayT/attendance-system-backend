@@ -24,6 +24,7 @@ class AttendanceStatsResponse(BaseModel):
     present_count: int
     late_count: int
     absent_count: int
+    excused_count: int
     on_time_count: int
     early_leave_count: int
     half_day_count: int
@@ -53,3 +54,17 @@ class AttendanceExportRequest(BaseModel):
     employee_id: int | None = None
     status: str | None = None
     format: str = Field(default="csv", min_length=1)
+
+
+class AttendanceAbsenceRequest(BaseModel):
+    """Schema yêu cầu báo vắng có phép cho điểm danh hàng ngày."""
+
+    date: date
+    reason: str = Field(min_length=1, max_length=500)
+
+
+class AttendanceUpdateNoteRequest(BaseModel):
+    """Schema admin cập nhật trạng thái/ghi chú điểm danh."""
+
+    status: str | None = None
+    note: str | None = None

@@ -123,13 +123,15 @@ def build_stats(rows: list[tuple]) -> AttendanceStatsResponse:
     status_counts = Counter(record.status for record, _ in rows)
 
     absent_count = status_counts.get(AttendanceStatus.ABSENT, 0)
-    present_count = total - absent_count
+    excused_count = status_counts.get(AttendanceStatus.EXCUSED, 0)
+    present_count = total - absent_count - excused_count
 
     return AttendanceStatsResponse(
         total_employees=total,
         present_count=present_count,
         late_count=status_counts.get(AttendanceStatus.LATE, 0),
         absent_count=absent_count,
+        excused_count=excused_count,
         on_time_count=status_counts.get(AttendanceStatus.ON_TIME, 0),
         early_leave_count=status_counts.get(AttendanceStatus.EARLY_LEAVE, 0),
         half_day_count=status_counts.get(AttendanceStatus.HALF_DAY, 0),

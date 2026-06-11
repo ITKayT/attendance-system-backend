@@ -55,6 +55,16 @@ async def get_attendance_record(
     return result.scalar_one_or_none()
 
 
+async def get_attendance_record_by_id(
+    db: AsyncSession,
+    record_id: int,
+) -> AttendanceRecord | None:
+    """Lấy bản ghi điểm danh theo id."""
+    query = select(AttendanceRecord).where(AttendanceRecord.id == record_id)
+    result = await db.execute(query)
+    return result.scalar_one_or_none()
+
+
 async def create_attendance_record(
     db: AsyncSession,
     employee_id: int,
