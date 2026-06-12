@@ -1,6 +1,9 @@
 # PROGRESS
 
 ## Current / Completed
+- Fixed the API `GET /api/me/attendance` to return the complete history of events and meetings when date parameters are not provided:
+  - Modified `list_checked_in_meetings_for_employee` and `list_checked_in_events_for_employee` in `repository.py` to allow `start_dt` and `end_dt` to be `None`.
+  - Updated `list_my_attendance` in `service.py` to not fallback to `date.today()` for meetings and events when no date is provided.
 - Adjusted the API `GET /api/me/attendance` to retrieve the meetings and events that the user checked in to:
   - Added Pydantic schemas `AttendanceMeetingInfo` and `AttendanceEventInfo` and nested them as list fields inside `AttendanceListItemResponse`.
   - Added repository methods `list_checked_in_meetings_for_employee` and `list_checked_in_events_for_employee` to fetch checked-in meetings (having non-null `check_in_time`) and events (linked to confirmed recognition logs) for a given date range.

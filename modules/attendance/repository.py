@@ -193,20 +193,21 @@ def _build_day_range(target_date: date) -> tuple[datetime, datetime]:
 async def list_checked_in_meetings_for_employee(
     db: AsyncSession,
     employee_id: int,
-    start_dt: datetime,
-    end_dt: datetime,
+    start_dt: datetime | None = None,
+    end_dt: datetime | None = None,
 ) -> list[tuple[MeetingParticipant, str, datetime]]:
     """Lấy danh sách participant cuộc họp (kể cả chưa check-in) của nhân viên kèm tên cuộc họp và thời gian bắt đầu dự kiến."""
     query = (
         select(MeetingParticipant, Meeting.title, Meeting.scheduled_start)
         .join(Meeting, Meeting.id == MeetingParticipant.meeting_id)
-        .where(
-            MeetingParticipant.employee_id == employee_id,
-            Meeting.scheduled_start >= start_dt,
-            Meeting.scheduled_start < end_dt,
-        )
+        .where(MeetingParticipant.employee_id == employee_id)
         .order_by(Meeting.scheduled_start.asc())
     )
+    if start_dt:
+        query = query.where(Meeting.scheduled_start >= start_dt)
+    if end_dt:
+        query = query.where(Meeting.scheduled_start < end_dt)
+        
     result = await db.execute(query)
     return list(result.all())
 
@@ -214,8 +215,8 @@ async def list_checked_in_meetings_for_employee(
 async def list_checked_in_events_for_employee(
     db: AsyncSession,
     employee_id: int,
-    start_dt: datetime,
-    end_dt: datetime,
+    start_dt: datetime | None = None,
+    end_dt: datetime | None = None,
 ) -> list[tuple[RecognitionLog, str]]:
     """Lấy danh sách log nhận diện đã xác nhận gắn với sự kiện của nhân viên kèm tên sự kiện."""
     query = (
@@ -224,10 +225,13 @@ async def list_checked_in_events_for_employee(
         .where(
             RecognitionLog.employee_id == employee_id,
             RecognitionLog.final_label == RecognitionLabel.CONFIRMED,
-            RecognitionLog.captured_at >= start_dt,
-            RecognitionLog.captured_at < end_dt,
         )
         .order_by(RecognitionLog.captured_at.asc())
     )
+    if start_dt:
+        query = query.where(RecognitionLog.captured_at >= start_dt)
+    if end_dt:
+        query = query.where(RecognitionLog.captured_at < end_dt)
+        
     result = await db.execute(query)
     return list(result.all())

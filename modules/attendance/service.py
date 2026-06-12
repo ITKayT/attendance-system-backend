@@ -94,12 +94,13 @@ async def list_my_attendance(
         employee_id=current_user.employee_id, status=status,
     )
 
-    norm_from, norm_to = _normalize_date_range(date_from, date_to)
-    if norm_from is None or norm_to is None:
-        return [build_attendance_item(rec, name) for rec, name in rows]
-
-    start_dt, _ = repository._build_day_range(norm_from)
-    _, end_dt = repository._build_day_range(norm_to)
+    start_dt = None
+    if date_from:
+        start_dt, _ = repository._build_day_range(date_from)
+        
+    end_dt = None
+    if date_to:
+        _, end_dt = repository._build_day_range(date_to)
 
     meetings_rows = await repository.list_checked_in_meetings_for_employee(
         db=db, employee_id=current_user.employee_id, start_dt=start_dt, end_dt=end_dt
