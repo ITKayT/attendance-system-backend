@@ -5,7 +5,15 @@ from datetime import date, datetime, time, timedelta
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from infrastructure.database.models import AttendanceRecord, Employee, RecognitionLog, WorkSchedule
+from infrastructure.database.models import (
+    AttendanceRecord,
+    Employee,
+    RecognitionLog,
+    WorkSchedule,
+    Meeting,
+    MeetingParticipant,
+    Event,
+)
 from modules.attendance.enums import EmployeeStatus, RecognitionLabel
 from modules.attendance.helpers import LOCAL_TZ
 
@@ -180,3 +188,46 @@ def _build_day_range(target_date: date) -> tuple[datetime, datetime]:
     start_dt = datetime.combine(target_date, time.min, tzinfo=LOCAL_TZ)
     end_dt = start_dt + timedelta(days=1)
     return start_dt, end_dt
+
+
+async def list_checked_in_meetings_for_employee(
+    db: AsyncSession,
+    employee_id: int,
+    start_dt: datetime,
+    end_dt: datetime,
+) -> list[tuple[MeetingParticipant, str, datetime]]:
+    """Lấy danh sách participant cuộc họp (kể cả chưa check-in) của nhân viên kèm tên cuộc họp và thời gian bắt đầu dự kiến."""
+    query = (
+        select(MeetingParticipant, Meeting.title, Meeting.scheduled_start)
+        .join(Meeting, Meeting.id == MeetingParticipant.meeting_id)
+        .where(
+            MeetingParticipant.employee_id == employee_id,
+            Meeting.scheduled_start >= start_dt,
+            Meeting.scheduled_start < end_dt,
+        )
+        .order_by(Meeting.scheduled_start.asc())
+    )
+    result = await db.execute(query)
+    return list(result.all())
+
+
+async def list_checked_in_events_for_employee(
+    db: AsyncSession,
+    employee_id: int,
+    start_dt: datetime,
+    end_dt: datetime,
+) -> list[tuple[RecognitionLog, str]]:
+    """Lấy danh sách log nhận diện đã xác nhận gắn với sự kiện của nhân viên kèm tên sự kiện."""
+    query = (
+        select(RecognitionLog, Event.title)
+        .join(Event, Event.id == RecognitionLog.event_id)
+        .where(
+            RecognitionLog.employee_id == employee_id,
+            RecognitionLog.final_label == RecognitionLabel.CONFIRMED,
+            RecognitionLog.captured_at >= start_dt,
+            RecognitionLog.captured_at < end_dt,
+        )
+        .order_by(RecognitionLog.captured_at.asc())
+    )
+    result = await db.execute(query)
+    return list(result.all())

@@ -248,7 +248,23 @@ This document provides a comprehensive list of all API endpoints of the system, 
         "check_out_time": null,
         "status": "on_time",
         "work_hours": 8.5,
-        "note": null
+        "note": null,
+        "meetings": [
+          {
+            "id": 1,
+            "title": "Daily Meeting",
+            "check_in_time": "2026-05-26T09:00:00Z",
+            "check_out_time": "2026-05-26T09:30:00Z",
+            "status": "present"
+          }
+        ],
+        "events": [
+          {
+            "id": 1,
+            "title": "Company Event",
+            "check_in_time": "2026-05-26T10:00:00Z"
+          }
+        ]
       }
     ]
     ```

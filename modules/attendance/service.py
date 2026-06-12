@@ -23,6 +23,8 @@ from modules.attendance.schemas import (
     AttendanceListItemResponse,
     AttendanceReportResponse,
     AttendanceTodaySummaryResponse,
+    AttendanceMeetingInfo,
+    AttendanceEventInfo,
 )
 
 async def list_attendance(
@@ -91,7 +93,54 @@ async def list_my_attendance(
         db=db, date_from=date_from, date_to=date_to,
         employee_id=current_user.employee_id, status=status,
     )
-    return [build_attendance_item(rec, name) for rec, name in rows]
+
+    norm_from, norm_to = _normalize_date_range(date_from, date_to)
+    if norm_from is None or norm_to is None:
+        return [build_attendance_item(rec, name) for rec, name in rows]
+
+    start_dt, _ = repository._build_day_range(norm_from)
+    _, end_dt = repository._build_day_range(norm_to)
+
+    meetings_rows = await repository.list_checked_in_meetings_for_employee(
+        db=db, employee_id=current_user.employee_id, start_dt=start_dt, end_dt=end_dt
+    )
+    events_rows = await repository.list_checked_in_events_for_employee(
+        db=db, employee_id=current_user.employee_id, start_dt=start_dt, end_dt=end_dt
+    )
+
+    meetings_by_date = defaultdict(list)
+    for part, m_title, m_start in meetings_rows:
+        local_dt = m_start.astimezone(LOCAL_TZ) if m_start.tzinfo else m_start
+        meetings_by_date[local_dt.date()].append(
+            AttendanceMeetingInfo(
+                id=part.meeting_id,
+                title=m_title,
+                check_in_time=part.check_in_time,
+                check_out_time=part.check_out_time,
+                status=part.status,
+            )
+        )
+
+    events_by_date = defaultdict(list)
+    for log, e_title in events_rows:
+        local_dt = log.captured_at.astimezone(LOCAL_TZ) if log.captured_at.tzinfo else log.captured_at
+        events_by_date[local_dt.date()].append(
+            AttendanceEventInfo(
+                id=log.event_id,
+                title=e_title,
+                check_in_time=log.captured_at,
+            )
+        )
+
+    return [
+        build_attendance_item(
+            rec,
+            name,
+            meetings=meetings_by_date.get(rec.date, []),
+            events=events_by_date.get(rec.date, []),
+        )
+        for rec, name in rows
+    ]
 
 
 async def export_attendance(

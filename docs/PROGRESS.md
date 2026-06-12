@@ -1,6 +1,11 @@
 # PROGRESS
 
 ## Current / Completed
+- Adjusted the API `GET /api/me/attendance` to retrieve the meetings and events that the user checked in to:
+  - Added Pydantic schemas `AttendanceMeetingInfo` and `AttendanceEventInfo` and nested them as list fields inside `AttendanceListItemResponse`.
+  - Added repository methods `list_checked_in_meetings_for_employee` and `list_checked_in_events_for_employee` to fetch checked-in meetings (having non-null `check_in_time`) and events (linked to confirmed recognition logs) for a given date range.
+  - Updated `list_my_attendance` service to fetch these records and group them by date (under local timezone `Asia/Ho_Chi_Minh`) to populate each daily attendance item.
+- Updated `docs/API_DOC.md` to document the updated response schema of `GET /api/me/attendance`.
 - Updated README.md setup guide: clarified external AI Server host configuration, added local environment seed/bootstrap run commands, and added a verification testing section.
 - Added Event flow separate from Meeting:
   - Event is a named time window, no participant list.

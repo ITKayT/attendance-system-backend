@@ -14,6 +14,8 @@ from modules.attendance.enums import (
 from modules.attendance.schemas import (
     AttendanceListItemResponse,
     AttendanceStatsResponse,
+    AttendanceMeetingInfo,
+    AttendanceEventInfo,
 )
 
 LOCAL_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
@@ -95,9 +97,13 @@ def compute_work_hours(
     hours = max(delta.total_seconds() / 3600, 0)
     return round(hours, 2)
 
+
+
 def build_attendance_item(
     record,
     employee_name: str | None,
+    meetings: list[AttendanceMeetingInfo] | None = None,
+    events: list[AttendanceEventInfo] | None = None,
 ) -> AttendanceListItemResponse:
     """Chuyển bản ghi ORM sang response.
 
@@ -115,6 +121,8 @@ def build_attendance_item(
         status=record.status,
         work_hours=work_hours,
         note=record.note,
+        meetings=meetings or [],
+        events=events or [],
     )
 
 def build_stats(rows: list[tuple]) -> AttendanceStatsResponse:

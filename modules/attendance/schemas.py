@@ -3,6 +3,24 @@ from datetime import date, datetime
 from pydantic import BaseModel, Field
 
 
+class AttendanceMeetingInfo(BaseModel):
+    """Schema thông tin cuộc họp đã điểm danh trong ngày."""
+
+    id: int
+    title: str
+    check_in_time: datetime | None = None
+    check_out_time: datetime | None = None
+    status: str
+
+
+class AttendanceEventInfo(BaseModel):
+    """Schema thông tin sự kiện đã điểm danh trong ngày."""
+
+    id: int
+    title: str
+    check_in_time: datetime
+
+
 class AttendanceListItemResponse(BaseModel):
     """Schema dòng điểm danh hiển thị cho danh sách."""
 
@@ -15,6 +33,8 @@ class AttendanceListItemResponse(BaseModel):
     status: str
     work_hours: float | None = None
     note: str | None = None
+    meetings: list[AttendanceMeetingInfo] = []
+    events: list[AttendanceEventInfo] = []
 
 
 class AttendanceStatsResponse(BaseModel):
