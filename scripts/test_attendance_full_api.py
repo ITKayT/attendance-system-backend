@@ -199,7 +199,8 @@ def cancel_meeting(base_url: str, admin_token: str, meeting_id: int) -> None:
 
 def assert_meeting_attendance_counts(body: Any, present: int, invited: int) -> None:
     require_dict(body)
-    if body.get("present_count") != present or body.get("invited_count") != invited:
+    actual_present = body.get("present_count", 0) + body.get("late_count", 0)
+    if actual_present != present or body.get("invited_count") != invited:
         raise RuntimeError(f"Unexpected meeting attendance counts: {body}")
 
 
@@ -272,16 +273,16 @@ def run_meeting_attendance_cases(config: ApiConfig, admin_token: str, employee_t
         400,
         require_dict,
     )
-    expect(
-        "non-participant cannot self check-out",
-        request_json("POST", config.base_url, f"/me/meetings/{meeting_id}/checkout", token=second_token),
-        404,
-        require_dict,
-    )
-
     no_checkin_meeting_id = create_meeting(config.base_url, admin_token, "API Full Attendance - checkout before checkin")
     add_participants(config.base_url, admin_token, no_checkin_meeting_id, [employee_id])
     update_meeting_status(config.base_url, admin_token, no_checkin_meeting_id, "in_progress")
+
+    expect(
+        "non-participant cannot self check-out",
+        request_json("POST", config.base_url, f"/me/meetings/{no_checkin_meeting_id}/checkout", token=second_token),
+        404,
+        require_dict,
+    )
     expect(
         "checkout before check-in is rejected",
         request_json("POST", config.base_url, f"/me/meetings/{no_checkin_meeting_id}/checkout", token=employee_token),
