@@ -5,7 +5,8 @@ from datetime import datetime, timezone
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from infrastructure.database.models import User
+from sqlalchemy import select
+from infrastructure.database.models import User, Meeting
 from modules.meetings import repository
 from modules.meetings.enums import MeetingStatus
 from modules.meetings.helpers import (
@@ -32,6 +33,34 @@ from modules.meetings.services.validators import (
 )
 
 
+async def auto_complete_expired_meetings(db: AsyncSession) -> int:
+    """Tự động kết thúc các cuộc họp đã quá thời gian kết thúc dự kiến mà chưa được đóng."""
+    now = datetime.now(tz=timezone.utc)
+    result = await db.execute(
+        select(Meeting).where(
+            Meeting.status.in_([MeetingStatus.SCHEDULED, MeetingStatus.IN_PROGRESS]),
+            Meeting.scheduled_end.is_not(None),
+            Meeting.scheduled_end < now,
+        )
+    )
+    expired_meetings = list(result.scalars().all())
+    if not expired_meetings:
+        return 0
+
+    count = 0
+    for meeting in expired_meetings:
+        meeting.status = MeetingStatus.COMPLETED
+        meeting.actual_end = now
+        await repository.mark_unchecked_participants_absent(
+            db=db,
+            meeting_id=meeting.id,
+        )
+        count += 1
+
+    await db.commit()
+    return count
+
+
 async def list_meetings(
     db: AsyncSession,
     date_from=None,
@@ -39,6 +68,7 @@ async def list_meetings(
     status: str | None = None,
 ) -> list[MeetingListItemResponse]:
     """Lay danh sach meeting theo bo loc."""
+    await auto_complete_expired_meetings(db)
     rows = await repository.list_meeting_records(
         db=db,
         date_from=date_from,
@@ -67,6 +97,7 @@ async def list_active_public_meetings(
     db: AsyncSession,
 ) -> list[MeetingListItemResponse]:
     """Lấy danh sách các cuộc họp đang/sắp hoạt động công khai để máy check-in hiển thị."""
+    await auto_complete_expired_meetings(db)
     now = datetime.now(tz=timezone.utc)
     rows = await repository.list_active_public_meeting_records(db=db, now=now)
     

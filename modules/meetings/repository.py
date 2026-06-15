@@ -284,12 +284,9 @@ async def list_active_public_meeting_records(
         .outerjoin(MeetingParticipant, MeetingParticipant.meeting_id == Meeting.id)
         .group_by(Meeting.id)
         .where(
-            or_(
-                Meeting.status == MeetingStatus.IN_PROGRESS,
-                (Meeting.status == MeetingStatus.SCHEDULED) &
-                (Meeting.scheduled_start <= early_checkin_limit) &
-                (or_(Meeting.scheduled_end.is_(None), Meeting.scheduled_end >= now))
-            )
+            Meeting.status.in_([MeetingStatus.SCHEDULED, MeetingStatus.IN_PROGRESS]),
+            Meeting.scheduled_start <= early_checkin_limit,
+            or_(Meeting.scheduled_end.is_(None), Meeting.scheduled_end >= now)
         )
         .order_by(Meeting.scheduled_start.asc(), Meeting.id.asc())
     )
