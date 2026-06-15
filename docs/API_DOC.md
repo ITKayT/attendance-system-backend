@@ -518,6 +518,28 @@ This document provides a comprehensive list of all API endpoints of the system, 
     ]
     ```
 
+### `GET /api/meetings/active-public`
+*   **Description**: List active public meetings (scheduled or in progress) for kiosk/tablet check-in screens.
+*   **Authorization**: Public
+*   **Response (200 OK)**:
+    ```json
+    [
+      {
+        "id": 1,
+        "title": "Weekly Status Meeting",
+        "scheduled_start": "2026-05-27T09:00:00Z",
+        "scheduled_end": "2026-05-27T10:00:00Z",
+        "location": "Main Conference Room",
+        "camera_id": 2,
+        "status": "scheduled",
+        "participant_count": 3,
+        "created_by": 1,
+        "created_at": "2026-05-26T07:10:00Z",
+        "updated_at": "2026-05-26T07:10:00Z"
+      }
+    ]
+    ```
+
 ### `GET /api/meetings/{meeting_id}`
 *   **Description**: Get detailed info and participant list of a meeting.
 *   **Authorization**: `admin`

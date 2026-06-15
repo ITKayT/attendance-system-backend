@@ -1,6 +1,9 @@
 # PROGRESS
 
 ## Current / Completed
+- Added public meetings API for unauthenticated check-in:
+  - Added public API endpoint `GET /api/meetings/active-public` to retrieve scheduled and in-progress meetings without admin login.
+  - Updated frontend `RecognitionPage` and services to fetch active meetings via the public endpoint, allowing check-in selection without logging in.
 - Fixed the API `GET /api/me/attendance` to return the complete history of events and meetings when date parameters are not provided:
   - Modified `list_checked_in_meetings_for_employee` and `list_checked_in_events_for_employee` in `repository.py` to allow `start_dt` and `end_dt` to be `None`.
   - Updated `list_my_attendance` in `service.py` to not fallback to `date.today()` for meetings and events when no date is provided.
