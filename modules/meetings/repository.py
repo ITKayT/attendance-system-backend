@@ -278,14 +278,12 @@ async def list_active_public_meeting_records(
     now: datetime,
 ) -> list[tuple[Meeting, int]]:
     """Lấy danh sách các cuộc họp đang hoạt động (in_progress) hoặc sắp bắt đầu (scheduled) công khai."""
-    early_checkin_limit = now + EARLY_CHECKIN_WINDOW
     query = (
         select(Meeting, func.count(MeetingParticipant.id))
         .outerjoin(MeetingParticipant, MeetingParticipant.meeting_id == Meeting.id)
         .group_by(Meeting.id)
         .where(
             Meeting.status.in_([MeetingStatus.SCHEDULED, MeetingStatus.IN_PROGRESS]),
-            Meeting.scheduled_start <= early_checkin_limit,
             or_(Meeting.scheduled_end.is_(None), Meeting.scheduled_end >= now)
         )
         .order_by(Meeting.scheduled_start.asc(), Meeting.id.asc())

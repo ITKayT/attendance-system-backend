@@ -1,6 +1,9 @@
 # PROGRESS
 
 ## Current / Completed
+- Adjusted `GET /api/meetings/active-public` to retrieve all upcoming scheduled meetings in addition to currently active/running ones:
+  - Removed the `EARLY_CHECKIN_WINDOW` (30 minutes) filter from `list_active_public_meeting_records` in `repository.py`.
+  - Now, the API lists all scheduled and in-progress meetings that have not yet ended, enabling kiosk/tablet users to select and prepare for future meetings.
 - Added public meetings API for unauthenticated check-in:
   - Added public API endpoint `GET /api/meetings/active-public` to retrieve scheduled and in-progress meetings without admin login.
   - Updated frontend `RecognitionPage` and services to fetch active meetings via the public endpoint, allowing check-in selection without logging in.
