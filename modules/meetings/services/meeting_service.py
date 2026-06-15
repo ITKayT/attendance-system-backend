@@ -63,6 +63,34 @@ async def list_meetings(
     ]
 
 
+async def list_active_public_meetings(
+    db: AsyncSession,
+) -> list[MeetingListItemResponse]:
+    """Lấy danh sách các cuộc họp đang/sắp hoạt động công khai để máy check-in hiển thị."""
+    scheduled_rows = await repository.list_meeting_records(db=db, status=MeetingStatus.SCHEDULED)
+    in_progress_rows = await repository.list_meeting_records(db=db, status=MeetingStatus.IN_PROGRESS)
+    
+    all_rows = scheduled_rows + in_progress_rows
+    all_rows.sort(key=lambda x: x[0].scheduled_start or datetime.min)
+    
+    return [
+        MeetingListItemResponse(
+            id=meeting.id,
+            title=meeting.title,
+            scheduled_start=meeting.scheduled_start,
+            scheduled_end=meeting.scheduled_end,
+            location=meeting.location,
+            camera_id=meeting.camera_id,
+            status=meeting.status,
+            participant_count=int(count),
+            created_by=meeting.created_by,
+            created_at=meeting.created_at,
+            updated_at=meeting.updated_at,
+        )
+        for meeting, count in all_rows
+    ]
+
+
 async def get_meeting_detail(
     db: AsyncSession,
     meeting_id: int,

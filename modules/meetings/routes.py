@@ -39,6 +39,15 @@ async def list_meetings(
     return await service.list_meetings(db=db, date_from=date_from, date_to=date_to, status=status)
 
 
+@router.get("/meetings/active-public", response_model=list[MeetingListItemResponse])
+async def list_active_public_meetings(
+    db: AsyncSession = Depends(get_db),
+):
+    """Lấy danh sách các cuộc họp đang/sắp hoạt động công khai để máy check-in hiển thị."""
+    return await service.list_active_public_meetings(db=db)
+
+
+
 @router.get("/meetings/{meeting_id}", response_model=MeetingDetailResponse)
 async def get_meeting_detail(
     meeting_id: int,

@@ -11,6 +11,7 @@ from modules.meetings.services.meeting_service import (
     create_meeting,
     get_meeting_detail,
     list_meetings,
+    list_active_public_meetings,
     update_meeting,
 )
 from modules.meetings.services.participant_service import (
@@ -39,6 +40,7 @@ __all__ = [
     "get_meeting_attendance",
     "get_meeting_detail",
     "list_meetings",
+    "list_active_public_meetings",
     "remove_participant",
     "request_absence",
     "update_meeting",
