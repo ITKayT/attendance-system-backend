@@ -1,6 +1,6 @@
 from datetime import date, datetime, time, timedelta
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, select, update, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from infrastructure.database.models import Camera, Employee, Meeting, MeetingParticipant, Notification, User
@@ -271,6 +271,31 @@ async def create_notifications(
             )
         )
     await db.flush()
+
+
+async def list_active_public_meeting_records(
+    db: AsyncSession,
+    now: datetime,
+) -> list[tuple[Meeting, int]]:
+    """Lấy danh sách các cuộc họp đang hoạt động (in_progress) hoặc sắp bắt đầu (scheduled) công khai."""
+    early_checkin_limit = now + EARLY_CHECKIN_WINDOW
+    query = (
+        select(Meeting, func.count(MeetingParticipant.id))
+        .outerjoin(MeetingParticipant, MeetingParticipant.meeting_id == Meeting.id)
+        .group_by(Meeting.id)
+        .where(
+            or_(
+                Meeting.status == MeetingStatus.IN_PROGRESS,
+                (Meeting.status == MeetingStatus.SCHEDULED) &
+                (Meeting.scheduled_start <= early_checkin_limit) &
+                (or_(Meeting.scheduled_end.is_(None), Meeting.scheduled_end >= now))
+            )
+        )
+        .order_by(Meeting.scheduled_start.asc(), Meeting.id.asc())
+    )
+    result = await db.execute(query)
+    return list(result.all())
+
 
 def _build_day_range(target_date: date) -> tuple[datetime, datetime]:
     start_dt = datetime.combine(target_date, time.min)
