@@ -16,6 +16,7 @@ async def handle(
     image_bytes: bytes,
     camera_id: int | str | None,
     event_id: int | None = None,
+    meeting_id: int | None = None,
     cooldown_minutes: int = 0,
 ) -> dict[str, Any]:
     emp_id = top_candidate["employee_id"]
@@ -29,6 +30,7 @@ async def handle(
     log_entry = RecognitionLog(
         camera_id=camera_id,
         event_id=event_id,
+        meeting_id=meeting_id,
         face_image_path=image_path,
         result_label="review",
         top_score=top_score,

@@ -17,6 +17,7 @@ async def get_recognition_logs(
     date_to: date | None = Query(default=None),
     camera_id: int | None = None,
     event_id: int | None = None,
+    meeting_id: int | None = None,
     employee_id: int | None = None,
     result_label: str | None = None,
     final_label: str | None = None,
@@ -31,6 +32,7 @@ async def get_recognition_logs(
         date_to=date_to,
         camera_id=camera_id,
         event_id=event_id,
+        meeting_id=meeting_id,
         employee_id=employee_id,
         result_label=result_label,
         final_label=final_label,
@@ -43,6 +45,7 @@ async def get_recognition_logs(
 async def get_recent_public_recognition_logs(
     camera_id: int | None = Query(default=None),
     event_id: int | None = Query(default=None),
+    meeting_id: int | None = Query(default=None),
     default_event_only: bool = Query(default=False),
     limit: int = Query(default=20, ge=1, le=100),
     db: AsyncSession = Depends(get_db),
@@ -51,6 +54,7 @@ async def get_recent_public_recognition_logs(
         db=db,
         camera_id=camera_id,
         event_id=event_id,
+        meeting_id=meeting_id,
         default_event_only=default_event_only,
         limit=limit,
     )

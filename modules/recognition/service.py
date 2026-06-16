@@ -5,7 +5,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi import HTTPException
 
-from infrastructure.database.models import Employee, FaceVector, RecognitionLog, UnknownQueue
+from infrastructure.database.models import Employee, FaceVector, Meeting, RecognitionLog, UnknownQueue
 from infrastructure.settings.runtime_settings import get_runtime_settings
 from infrastructure.vector_db.qdrant_client import upsert_vector
 from modules.attendance import service as attendance_service
@@ -66,6 +66,7 @@ async def recognize_face(
         image_bytes=image_bytes,
         camera_id=normalized_camera_id,
         event_id=active_event_id,
+        meeting_id=normalized_meeting_id,
         filename=filename,
         content_type=content_type,
     )
@@ -75,6 +76,8 @@ async def recognize_face(
             label="no_face",
             event_id=active_event_id,
             event=_build_event_basic(active_event),
+            meeting_id=normalized_meeting_id,
+            meeting=await _build_meeting_basic(db, normalized_meeting_id),
             log_saved=False,
         )
 
@@ -162,6 +165,8 @@ async def recognize_face(
         auto_meeting_checkin=auto_meeting_checkin,
         event_id=active_event_id,
         event=_build_event_basic(active_event),
+        meeting_id=normalized_meeting_id,
+        meeting=await _build_meeting_basic(db, normalized_meeting_id),
         log_saved=result.get("log_saved"),
     )
 
@@ -281,11 +286,12 @@ async def confirm_recognition(
         except Exception:
             logger.warning("Confirmed attendance sync failed for employee %s", confirmed_employee_id, exc_info=True)
 
-        if req.meeting_id is not None:
+        target_meeting_id = req.meeting_id if req.meeting_id is not None else log_entry.meeting_id
+        if target_meeting_id is not None:
             try:
                 await meetings_service.auto_checkin_selected_meeting(
                     db=db,
-                    meeting_id=req.meeting_id,
+                    meeting_id=target_meeting_id,
                     employee_id=confirmed_employee_id,
                     recognition_log_id=log_entry.id,
                     captured_at=log_entry.captured_at,
@@ -297,7 +303,7 @@ async def confirm_recognition(
                 logger.warning(
                     "Confirmed meeting check-in failed for employee %s, meeting %s",
                     confirmed_employee_id,
-                    req.meeting_id,
+                    target_meeting_id,
                     exc_info=True,
                 )
 
@@ -355,6 +361,19 @@ async def _find_existing_confirmed_log_id(
             .where(
                 RecognitionLog.id != log_entry.id,
                 RecognitionLog.event_id == log_entry.event_id,
+                RecognitionLog.employee_id == employee_id,
+                RecognitionLog.final_label == "confirmed",
+            )
+            .limit(1)
+        )
+        return result.scalar_one_or_none()
+
+    if log_entry.meeting_id is not None:
+        result = await db.execute(
+            select(RecognitionLog.id)
+            .where(
+                RecognitionLog.id != log_entry.id,
+                RecognitionLog.meeting_id == log_entry.meeting_id,
                 RecognitionLog.employee_id == employee_id,
                 RecognitionLog.final_label == "confirmed",
             )
@@ -465,4 +484,19 @@ def _build_event_basic(event) -> dict | None:
     return {
         "id": event.id,
         "title": event.title,
+    }
+
+
+async def _build_meeting_basic(db: AsyncSession, meeting_id: int | None) -> dict | None:
+    if meeting_id is None:
+        return None
+    meeting_result = await db.execute(
+        select(Meeting).where(Meeting.id == meeting_id)
+    )
+    meeting = meeting_result.scalar_one_or_none()
+    if meeting is None:
+        return None
+    return {
+        "id": meeting.id,
+        "title": meeting.title,
     }

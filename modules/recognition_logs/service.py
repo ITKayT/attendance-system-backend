@@ -17,6 +17,7 @@ async def list_recognition_logs(
     date_value: date | None = None,
     camera_id: int | None = None,
     event_id: int | None = None,
+    meeting_id: int | None = None,
     default_event_only: bool = False,
     employee_id: int | None = None,
     result_label: str | None = None,
@@ -39,6 +40,7 @@ async def list_recognition_logs(
         date_value=date_value,
         camera_id=camera_id,
         event_id=event_id,
+        meeting_id=meeting_id,
         default_event_only=default_event_only,
         employee_id=employee_id,
         result_label=result_label,
@@ -50,8 +52,8 @@ async def list_recognition_logs(
         limit=limit,
     )
     return [
-        _build_recognition_log_response(log_entry, employee_name, event_title)
-        for log_entry, employee_name, event_title in rows
+        _build_recognition_log_response(log_entry, employee_name, event_title, meeting_title)
+        for log_entry, employee_name, event_title, meeting_title in rows
     ]
 
 
@@ -59,6 +61,7 @@ async def list_recent_public_recognition_logs(
     db: AsyncSession,
     camera_id: int | None = None,
     event_id: int | None = None,
+    meeting_id: int | None = None,
     default_event_only: bool = False,
     limit: int = 20,
 ) -> list[RecognitionLogItemResponse]:
@@ -67,6 +70,7 @@ async def list_recent_public_recognition_logs(
         db=db,
         camera_id=camera_id,
         event_id=event_id,
+        meeting_id=meeting_id,
         default_event_only=default_event_only,
         public_visible_only=True,
         limit=limit,
@@ -98,6 +102,7 @@ def _build_recognition_log_response(
     log_entry,
     employee_name: str | None,
     event_title: str | None,
+    meeting_title: str | None,
 ) -> RecognitionLogItemResponse:
     """Doi ORM recognition log thanh response gon de FE dung cho bang log va lich su."""
     return RecognitionLogItemResponse(
@@ -105,6 +110,8 @@ def _build_recognition_log_response(
         camera_id=log_entry.camera_id,
         event_id=log_entry.event_id,
         event_title=event_title,
+        meeting_id=log_entry.meeting_id,
+        meeting_title=meeting_title,
         captured_at=log_entry.captured_at,
         face_image_path=log_entry.face_image_path,
         face_image_url=build_image_url(log_entry.face_image_path),

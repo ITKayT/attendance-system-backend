@@ -13,6 +13,7 @@ async def process_recognition(
     image_bytes: bytes,
     camera_id: int | str | None,
     event_id: int | None = None,
+    meeting_id: int | None = None,
     filename: str = "image.jpg",
     content_type: str = "image/jpeg",
 ) -> dict[str, Any]:
@@ -41,6 +42,7 @@ async def process_recognition(
             image_bytes,
             camera_id,
             event_id=event_id,
+            meeting_id=meeting_id,
             cooldown_minutes=runtime_settings.recognition_log_cooldown_minutes,
         )
 
@@ -54,6 +56,7 @@ async def process_recognition(
             image_bytes,
             camera_id,
             event_id=event_id,
+            meeting_id=meeting_id,
             cooldown_minutes=runtime_settings.recognition_log_cooldown_minutes,
         )
 
@@ -64,6 +67,7 @@ async def process_recognition(
         image_bytes=image_bytes,
         camera_id=camera_id,
         event_id=event_id,
+        meeting_id=meeting_id,
         face_quality=face_quality,
         top_score=top_score,
         dedup_threshold=runtime_settings.dedup_threshold,

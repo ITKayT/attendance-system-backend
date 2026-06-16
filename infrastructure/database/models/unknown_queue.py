@@ -14,6 +14,7 @@ class UnknownQueue(Base):
     id = Column(Integer, primary_key=True, autoincrement=True)
     camera_id = Column(Integer, ForeignKey("cameras.id"), nullable=True)
     event_id = Column(Integer, ForeignKey("events.id"), nullable=True)
+    meeting_id = Column(Integer, ForeignKey("meetings.id"), nullable=True)
     image_path = Column(Text, nullable=False)
     vector = Column(ARRAY(Float), nullable=False)
     face_quality = Column(Float, nullable=True)
@@ -24,4 +25,5 @@ class UnknownQueue(Base):
     resolved_by = Column(Integer, ForeignKey("users.id"), nullable=True)
 
     event = relationship("Event", back_populates="unknown_queue_items")
+    meeting = relationship("Meeting", back_populates="unknown_queue_items")
     resolver = relationship("User", back_populates="resolved_unknown")

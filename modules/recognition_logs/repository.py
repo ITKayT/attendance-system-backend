@@ -3,7 +3,7 @@ from datetime import date, datetime, time, timedelta
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from infrastructure.database.models import Employee, Event, RecognitionLog
+from infrastructure.database.models import Employee, Event, Meeting, RecognitionLog
 
 
 async def list_recognition_logs(
@@ -11,6 +11,7 @@ async def list_recognition_logs(
     date_value: date | None = None,
     camera_id: int | None = None,
     event_id: int | None = None,
+    meeting_id: int | None = None,
     default_event_only: bool = False,
     employee_id: int | None = None,
     result_label: str | None = None,
@@ -20,11 +21,12 @@ async def list_recognition_logs(
     date_from: date | None = None,
     date_to: date | None = None,
     limit: int = 100,
-) -> list[tuple[RecognitionLog, str | None, str | None]]:
+) -> list[tuple[RecognitionLog, str | None, str | None, str | None]]:
     query = (
-        select(RecognitionLog, Employee.full_name, Event.title)
+        select(RecognitionLog, Employee.full_name, Event.title, Meeting.title)
         .outerjoin(Employee, Employee.id == RecognitionLog.employee_id)
         .outerjoin(Event, Event.id == RecognitionLog.event_id)
+        .outerjoin(Meeting, Meeting.id == RecognitionLog.meeting_id)
         .where(or_(RecognitionLog.employee_id.is_(None), Employee.status != "deleted"))
         .order_by(RecognitionLog.captured_at.desc(), RecognitionLog.id.desc())
         .limit(limit)
@@ -44,8 +46,11 @@ async def list_recognition_logs(
         conditions.append(RecognitionLog.camera_id == camera_id)
     if event_id is not None:
         conditions.append(RecognitionLog.event_id == event_id)
+    if meeting_id is not None:
+        conditions.append(RecognitionLog.meeting_id == meeting_id)
     elif default_event_only:
         conditions.append(RecognitionLog.event_id.is_(None))
+        conditions.append(RecognitionLog.meeting_id.is_(None))
     if employee_id is not None:
         conditions.append(RecognitionLog.employee_id == employee_id)
     if result_label:

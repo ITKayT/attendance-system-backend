@@ -43,13 +43,6 @@ class MeetingListItemResponse(BaseModel):
     title: str
     scheduled_start: datetime
     scheduled_end: datetime | None = None
-    location: str | None = None
-    camera_id: int | None = None
-    status: str
-    participant_count: int
-    created_by: int
-    created_at: datetime
-    updated_at: datetime
 
 
 class MeetingCheckinRequest(BaseModel):

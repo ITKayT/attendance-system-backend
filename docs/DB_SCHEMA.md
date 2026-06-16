@@ -63,6 +63,7 @@ Qdrant synchronization notes:
 | `id` | Integer PK | autoincrement |
 | `camera_id` | Integer FK | references `cameras.id`, nullable |
 | `event_id` | Integer FK | references `events.id`, nullable |
+| `meeting_id` | Integer FK | references `meetings.id`, nullable |
 | `captured_at` | DateTime | default now() |
 | `face_image_path` | Text | nullable, retained according to `image_retention_days` |
 | `result_label` | String(10) | nullable: `sure`, `review`, `unknown` |
@@ -184,6 +185,7 @@ Constraints:
 | `id` | Integer PK | autoincrement |
 | `camera_id` | Integer FK | references `cameras.id`, nullable |
 | `event_id` | Integer FK | references `events.id`, nullable |
+| `meeting_id` | Integer FK | references `meetings.id`, nullable |
 | `image_path` | Text | current representative image, always matching `vector` |
 | `vector` | ARRAY(Float) | 512-d vector |
 | `face_quality` | Float | nullable, face-image quality score for selecting better images |
@@ -234,6 +236,8 @@ cameras 1--N meetings
 cameras 1--N unknown_queue
 events 1--N recognition_logs
 events 1--N unknown_queue
+meetings 1--N recognition_logs
+meetings 1--N unknown_queue
 employees 1--N face_vectors
 employees 1--N recognition_logs
 employees 1--N meeting_participants

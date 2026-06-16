@@ -1,6 +1,19 @@
 # PROGRESS
 
 ## Current / Completed
+- Bổ sung cột `meeting_id` cho logs và unknown queue tương tự như events:
+  - Tạo file migration database thông qua Alembic (`20260616_96f1f6e2aad2_add_meeting_id_to_logs_and_queue.py`) và thực hiện upgrade để thêm cột `meeting_id` cho bảng `recognition_logs` và `unknown_queue`.
+  - Cập nhật các DB Models (`RecognitionLog`, `UnknownQueue`, `Meeting`) để khai báo cột và liên kết khóa ngoại.
+  - Cập nhật các schemas `RecognizeResponse`, `RecognitionLogItemResponse`, `UnknownQueueItemResponse` để trả về thông tin `meeting_id` và `meeting_title`.
+  - Cập nhật luồng xử lý nhận diện (`process_recognition` và các handler `sure`, `review`, `unknown`) để lưu trữ thông tin cuộc họp và hỗ trợ kiểm tra trùng lặp khi điểm danh cuộc họp.
+  - Cập nhật các API lấy danh sách log (`/api/recognition-logs` và `/api/recognition-logs/recent-public`) và API hàng đợi khuôn mặt chưa biết (`/api/unknown-queue`) để hỗ trợ lọc theo `meeting_id`.
+  - Cập nhật logic manual confirm để tự động điểm danh cuộc họp từ log ban đầu (fallback) nếu FE không gửi kèm `meeting_id` cụ thể.
+  - Cập nhật tài liệu cấu trúc bảng dữ liệu trong `docs/DB_SCHEMA.md`.
+  - Cập nhật giao diện Frontend (`src/modules/recognition/*` và `src/pages/*`) để tích hợp hiển thị và lọc log/hàng đợi khuôn mặt lạ theo cuộc họp (Meeting) tương tự Event.
+- Cập nhật các định nghĩa TypeScript Interfaces (`RecognizeResponse`, `QueueItem`, `RecognitionLog`) để bổ sung trường cuộc họp.
+- Cập nhật component bộ lọc `RecognitionLogsFilterBar` và `UnknownQueueFilterBar` hỗ trợ dropdown lọc theo cuộc họp.
+- Hiển thị nhãn cuộc họp `Meeting: [Tên cuộc họp]` bên dưới log nhận diện (trên kiosk tablet) và bảng lịch sử log admin / hàng đợi admin.
+- Truyền tham số `meeting_id` qua API `getRecentPublicLogs`, `getUnknownQueue`, lọc log, và xuất file CSV logs.
 - Adjusted `GET /api/meetings/active-public` to retrieve all upcoming scheduled meetings in addition to currently active/running ones:
   - Removed the `EARLY_CHECKIN_WINDOW` (30 minutes) filter from `list_active_public_meeting_records` in `repository.py`.
   - Now, the API lists all scheduled and in-progress meetings that have not yet ended, enabling kiosk/tablet users to select and prepare for future meetings.
@@ -74,6 +87,7 @@
   - Confirmed recognition logs and unresolved unknown queue items are kept.
 - Updated docs:
   - `docs/API_DOC.md`, `docs/DB_SCHEMA.md`, `docs/STRUCTURE.md`, and `docs/FE_guide.md` have been synced with the current Event/Recognition/Unknown Queue changes.
+  - Synced `docs/API_DOC.md` with the latest backend meeting updates: documented `/api/meetings/list-public` rename, added `meeting_id` query parameters, and included meeting fields in responses across recognition, log, and unknown queue APIs. Also detailed the fallback meeting check-in behavior in `POST /api/recognition/confirm`.
 - Updated database directly on local PostgreSQL:
   - Created/verified `events` table.
   - Added/verified `recognition_logs.event_id` and `unknown_queue.event_id`.
@@ -86,11 +100,13 @@
 - Camera management remains as metadata/filter context only; current recognition no longer blocks on camera active status.
 - Normal recognition and event recognition share the same endpoint; `event_id` controls the mode.
 - Unknown queue history for resolved items is not exposed yet; current queue API is for unresolved pending items.
+- Fallback check-in logic for manual confirm: If Front-end does not provide a `meeting_id` when calling `/api/recognition/confirm`, the Backend automatically falls back to use the `meeting_id` stored in the recognition log context.
 
 ## Verification
 - `python -m compileall api modules infrastructure db` passed.
 - Full runtime/import test was not run on host Python because local environment is missing installed dependencies such as `sqlalchemy`.
 - Local PostgreSQL schema was checked with `psql` after direct SQL updates.
+- Đã chạy trình kiểm tra lỗi TypeScript trên toàn bộ source code của frontend (`npx tsc --noEmit` nhắm tới `tsconfig.json` của frontend), xác nhận các file do chúng ta chỉnh sửa biên dịch hoàn toàn thành công, không phát sinh bất kỳ lỗi cú pháp hay kiểu dữ liệu mới nào.
 
 ## Open Issues
 - No API yet for resolved unknown queue history.

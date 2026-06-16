@@ -133,10 +133,15 @@ This document provides a comprehensive list of all API endpoints of the system, 
         "id": 2,
         "title": "Morning Check-In"
       },
+      "meeting_id": 1,
+      "meeting": {
+        "id": 1,
+        "title": "Weekly Status Meeting"
+      },
       "log_saved": true
     }
     ```
-    *   *Note*: `label` can be `"sure"`, `"review"`, `"unknown"`, or `"no_face"`. Response elements like `auto_attendance`, `auto_meeting_checkin`, and `event` will be `null` if not applicable.
+    *   *Note*: `label` can be `"sure"`, `"review"`, `"unknown"`, or `"no_face"`. Response elements like `auto_attendance`, `auto_meeting_checkin`, `event`, and `meeting` will be `null` if not applicable.
 
 ### `POST /api/recognition/confirm`
 *   **Description**: Finalize or adjust a recognition result (used on the review screen).
@@ -151,7 +156,7 @@ This document provides a comprehensive list of all API endpoints of the system, 
     }
     ```
     *   Valid `action` values: `sure_ok`, `sure_wrong_choose`, `sure_wrong_no_match`, `review_correct`, `review_choose`, `review_no_match`.
-    *   If `meeting_id` is sent, it triggers check-in for that meeting and automatically adds the employee as a participant if they are not in the list.
+    *   If `meeting_id` is sent (or if it is omitted but already stored within the recognition log's `meeting_id` field), it triggers check-in for that meeting and automatically adds the employee as a participant if they are not in the list.
 *   **Response (200 OK)**:
     ```json
     {
@@ -518,7 +523,7 @@ This document provides a comprehensive list of all API endpoints of the system, 
     ]
     ```
 
-### `GET /api/meetings/active-public`
+### `GET /api/meetings/list-public`
 *   **Description**: List active public meetings (scheduled or in progress) for kiosk/tablet check-in screens.
 *   **Authorization**: Public
 *   **Response (200 OK)**:
@@ -528,14 +533,7 @@ This document provides a comprehensive list of all API endpoints of the system, 
         "id": 1,
         "title": "Weekly Status Meeting",
         "scheduled_start": "2026-05-27T09:00:00Z",
-        "scheduled_end": "2026-05-27T10:00:00Z",
-        "location": "Main Conference Room",
-        "camera_id": 2,
-        "status": "scheduled",
-        "participant_count": 3,
-        "created_by": 1,
-        "created_at": "2026-05-26T07:10:00Z",
-        "updated_at": "2026-05-26T07:10:00Z"
+        "scheduled_end": "2026-05-27T10:00:00Z"
       }
     ]
     ```
@@ -709,7 +707,8 @@ This document provides a comprehensive list of all API endpoints of the system, 
 *   **Authorization**: `admin`, `reviewer`
 *   **Query Parameters**:
     *   `event_id` (Integer, Optional): filter entries by associated event ID
-    *   `event_scope` (String, Optional): `"default"` (no event), `"inactive"` (inactive events)
+    *   `meeting_id` (Integer, Optional): filter entries by associated meeting ID
+    *   `event_scope` (String, Optional): `"default"` (no event/meeting), `"inactive"` (inactive events)
     *   `default_event_only` (Boolean, Optional, default `false`)
 *   **Response (200 OK)**:
     ```json
@@ -719,6 +718,8 @@ This document provides a comprehensive list of all API endpoints of the system, 
         "camera_id": 1,
         "event_id": null,
         "event_title": null,
+        "meeting_id": null,
+        "meeting_title": null,
         "image_path": "logs/unknown/15.jpg",
         "image_url": "http://localhost:8000/media/logs/unknown/15.jpg",
         "attempt_count": 3,
@@ -956,6 +957,7 @@ This document provides a comprehensive list of all API endpoints of the system, 
     *   `date_to` (Date, Optional, format: `YYYY-MM-DD`)
     *   `camera_id` (Integer, Optional)
     *   `event_id` (Integer, Optional)
+    *   `meeting_id` (Integer, Optional)
     *   `employee_id` (Integer, Optional)
     *   `result_label` (String, Optional): `"sure"`, `"review"`, `"unknown"`
     *   `final_label` (String, Optional): `"confirmed"`, `"rejected"`
@@ -969,6 +971,8 @@ This document provides a comprehensive list of all API endpoints of the system, 
         "camera_id": 1,
         "event_id": 2,
         "event_title": "Morning Check-In",
+        "meeting_id": null,
+        "meeting_title": null,
         "captured_at": "2026-05-26T08:05:00Z",
         "face_image_path": "logs/102.jpg",
         "face_image_url": "http://localhost:8000/media/logs/102.jpg",
@@ -988,6 +992,7 @@ This document provides a comprehensive list of all API endpoints of the system, 
 *   **Query Parameters**:
     *   `camera_id` (Integer, Optional)
     *   `event_id` (Integer, Optional)
+    *   `meeting_id` (Integer, Optional)
     *   `default_event_only` (Boolean, Optional, default `false`)
     *   `limit` (Integer, Optional, default 20)
 *   **Response (200 OK)**: Array of recognition log details.
@@ -1377,6 +1382,7 @@ PATCH  /api/events/{event_id}
 DELETE /api/events/{event_id}
 POST   /api/meetings
 GET    /api/meetings
+GET    /api/meetings/list-public
 GET    /api/meetings/{meeting_id}
 PATCH  /api/meetings/{meeting_id}
 DELETE /api/meetings/{meeting_id}

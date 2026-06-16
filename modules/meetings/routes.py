@@ -39,7 +39,7 @@ async def list_meetings(
     return await service.list_meetings(db=db, date_from=date_from, date_to=date_to, status=status)
 
 
-@router.get("/meetings/active-public", response_model=list[MeetingListItemResponse])
+@router.get("/meetings/list-public", response_model=list[MeetingListItemResponse])
 async def list_active_public_meetings(
     db: AsyncSession = Depends(get_db),
 ):

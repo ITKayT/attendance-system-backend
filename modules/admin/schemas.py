@@ -18,6 +18,8 @@ class UnknownQueueItemResponse(BaseModel):
     camera_id: int | None = None
     event_id: int | None = None
     event_title: str | None = None
+    meeting_id: int | None = None
+    meeting_title: str | None = None
     image_path: str
     image_url: str | None = None
     attempt_count: int
@@ -100,6 +102,8 @@ class RecognitionLogItemResponse(BaseModel):
     camera_id: int | None = None
     event_id: int | None = None
     event_title: str | None = None
+    meeting_id: int | None = None
+    meeting_title: str | None = None
     captured_at: datetime
     face_image_path: str | None = None
     face_image_url: str | None = None
