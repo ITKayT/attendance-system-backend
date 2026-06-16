@@ -87,6 +87,13 @@ def _extract_face_data(data: Any) -> dict | None:
         return None
     if status == "invalid_image":
         raise AIInvalidImageError(data.get("message") or "Invalid image")
+    if status == "spoof_detected":
+        return {
+            "spoof": True,
+            "live_score": data.get("live_score"),
+            "spoof_score": data.get("spoof_score"),
+            "det_score": data.get("det_score"),
+        }
 
     vector = data.get("vector") or data.get("embedding")
     if vector is None and isinstance(data.get("data"), dict):

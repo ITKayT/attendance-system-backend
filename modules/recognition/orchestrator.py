@@ -25,6 +25,14 @@ async def process_recognition(
     if face_data is None:
         return {"label": "no_face"}
 
+    if face_data.get("spoof"):
+        return {
+            "label": "spoof_detected",
+            "live_score": face_data.get("live_score"),
+            "spoof_score": face_data.get("spoof_score"),
+            "log_saved": False,
+        }
+
     vector = face_data["vector"]
     face_quality = face_data["face_quality"]
     runtime_settings = await get_runtime_settings(db)

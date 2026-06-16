@@ -81,6 +81,18 @@ async def recognize_face(
             log_saved=False,
         )
 
+    if result["label"] == "spoof_detected":
+        return RecognizeResponse(
+            label="spoof_detected",
+            event_id=active_event_id,
+            event=_build_event_basic(active_event),
+            meeting_id=normalized_meeting_id,
+            meeting=await _build_meeting_basic(db, normalized_meeting_id),
+            log_saved=False,
+            live_score=result.get("live_score"),
+            spoof_score=result.get("spoof_score"),
+        )
+
     await db.commit()
 
     emp_id = result.get("employee_id")

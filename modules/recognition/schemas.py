@@ -60,3 +60,5 @@ class RecognizeResponse(BaseModel):
     meeting_id: int | None = None
     meeting: MeetingBasic | None = None
     log_saved: bool | None = None
+    live_score: float | None = None
+    spoof_score: float | None = None
