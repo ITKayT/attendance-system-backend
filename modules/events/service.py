@@ -51,18 +51,9 @@ async def list_events(
     return [_build_event_response(event) for event in rows]
 
 
-async def list_active_public_events(db: AsyncSession) -> list[EventBasicResponse]:
-    rows = await repository.list_event_records(
-        db=db,
-        status="running",
-        now=datetime.now(tz=timezone.utc),
-    )
-    return [_build_event_basic_response(event) for event in rows]
-
-
-async def list_upcoming_public_events(
+async def list_active_public_events(
     db: AsyncSession,
-    limit: int = 20,
+    limit: int | None = None,
 ) -> list[EventBasicResponse]:
     runtime_settings = await get_runtime_settings(db)
     rows = await repository.list_upcoming_public_event_records(
@@ -72,6 +63,13 @@ async def list_upcoming_public_events(
         limit=limit,
     )
     return [_build_event_basic_response(event) for event in rows]
+
+
+async def list_upcoming_public_events(
+    db: AsyncSession,
+    limit: int | None = None,
+) -> list[EventBasicResponse]:
+    return await list_active_public_events(db=db, limit=limit)
 
 
 async def get_event_detail(db: AsyncSession, event_id: int) -> EventResponse:

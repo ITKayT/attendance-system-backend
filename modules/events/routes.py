@@ -12,16 +12,17 @@ from modules.events.schemas import EventBasicResponse, EventCreateRequest, Event
 router = APIRouter()
 
 
-@router.get("/events/active-public", response_model=list[EventBasicResponse])
+@router.get("/events/list-public", response_model=list[EventBasicResponse])
 async def list_active_public_events(
+    limit: int | None = Query(default=None, ge=1, le=100),
     db: AsyncSession = Depends(get_db),
 ):
-    return await service.list_active_public_events(db=db)
+    return await service.list_active_public_events(db=db, limit=limit)
 
 
 @router.get("/events/upcoming-public", response_model=list[EventBasicResponse])
 async def list_upcoming_public_events(
-    limit: int = Query(default=20, ge=1, le=100),
+    limit: int | None = Query(default=None, ge=1, le=100),
     db: AsyncSession = Depends(get_db),
 ):
     return await service.list_upcoming_public_events(db=db, limit=limit)
@@ -56,7 +57,7 @@ async def create_event(
     return await service.create_event(db=db, payload=payload, current_user=current_user)
 
 
-@router.get("/events/{event_id}", response_model=EventResponse)
+@router.get("/events/{event_id:int}", response_model=EventResponse)
 async def get_event_detail(
     event_id: int,
     db: AsyncSession = Depends(get_db),
@@ -65,7 +66,7 @@ async def get_event_detail(
     return await service.get_event_detail(db=db, event_id=event_id)
 
 
-@router.patch("/events/{event_id}", response_model=EventResponse)
+@router.patch("/events/{event_id:int}", response_model=EventResponse)
 async def update_event(
     event_id: int,
     payload: EventUpdateRequest,
@@ -75,7 +76,7 @@ async def update_event(
     return await service.update_event(db=db, event_id=event_id, payload=payload)
 
 
-@router.delete("/events/{event_id}", response_model=EventResponse)
+@router.delete("/events/{event_id:int}", response_model=EventResponse)
 async def deactivate_event(
     event_id: int,
     db: AsyncSession = Depends(get_db),

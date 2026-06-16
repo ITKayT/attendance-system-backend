@@ -82,7 +82,7 @@ async def list_upcoming_public_event_records(
     db: AsyncSession,
     now: datetime,
     lookahead_minutes: int,
-    limit: int,
+    limit: int | None,
 ) -> list[Event]:
     visible_until = now + timedelta(minutes=lookahead_minutes)
     query = (
@@ -93,8 +93,10 @@ async def list_upcoming_public_event_records(
             Event.starts_at <= visible_until,
         )
         .order_by(Event.starts_at.asc(), Event.id.asc())
-        .limit(limit)
     )
+    if limit is not None:
+        query = query.limit(limit)
+
     result = await db.execute(query)
     return list(result.scalars().all())
 
