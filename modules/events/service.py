@@ -6,7 +6,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from infrastructure.database.models import Event, User
 from infrastructure.settings.runtime_settings import get_runtime_settings
 from modules.events import repository
-from modules.events.schemas import EventBasicResponse, EventCreateRequest, EventResponse, EventUpdateRequest
+from modules.events.schemas import (
+    EventAttendanceLogResponse,
+    EventAttendanceResponse,
+    EventBasicResponse,
+    EventCreateRequest,
+    EventResponse,
+    EventUpdateRequest,
+)
+from storage.image_store import build_image_url
 
 
 async def create_event(
@@ -75,6 +83,57 @@ async def list_upcoming_public_events(
 async def get_event_detail(db: AsyncSession, event_id: int) -> EventResponse:
     event = await _get_event_or_404(db=db, event_id=event_id)
     return _build_event_response(event)
+
+
+async def get_event_attendance(db: AsyncSession, event_id: int) -> EventAttendanceResponse:
+    event = await _get_event_or_404(db=db, event_id=event_id)
+    rows = await repository.list_event_attendance_logs(db=db, event_id=event_id)
+
+    attendees: list[EventAttendanceLogResponse] = []
+    present_employee_ids: set[int] = set()
+    status_counts = {
+        "present": 0,
+        "pending": 0,
+        "unknown": 0,
+        "rejected": 0,
+    }
+
+    for log_entry, employee_name, employee_code in rows:
+        status = _derive_event_attendance_status(log_entry)
+        status_counts[status] += 1
+        if status == "present" and log_entry.employee_id is not None:
+            present_employee_ids.add(log_entry.employee_id)
+        attendees.append(
+            EventAttendanceLogResponse(
+                id=log_entry.id,
+                employee_id=log_entry.employee_id,
+                employee_name=employee_name,
+                employee_code=employee_code,
+                check_in_time=log_entry.captured_at,
+                status=status,
+                result_label=log_entry.result_label,
+                final_label=log_entry.final_label,
+                top_score=log_entry.top_score,
+                face_image_path=log_entry.face_image_path,
+                face_image_url=build_image_url(log_entry.face_image_path),
+            )
+        )
+
+    return EventAttendanceResponse(
+        event_id=event.id,
+        title=event.title,
+        description=event.description,
+        starts_at=event.starts_at,
+        ends_at=event.ends_at,
+        is_active=event.is_active,
+        total_logs=len(attendees),
+        total_recognized_employees=len(present_employee_ids),
+        present_count=status_counts["present"],
+        pending_count=status_counts["pending"],
+        unknown_count=status_counts["unknown"],
+        rejected_count=status_counts["rejected"],
+        attendees=attendees,
+    )
 
 
 async def update_event(
@@ -159,6 +218,16 @@ def _build_event_basic_response(event: Event) -> EventBasicResponse:
         starts_at=event.starts_at,
         ends_at=event.ends_at,
     )
+
+
+def _derive_event_attendance_status(log_entry) -> str:
+    if log_entry.final_label == "confirmed":
+        return "present"
+    if log_entry.result_label == "unknown":
+        return "unknown"
+    if log_entry.final_label == "rejected":
+        return "rejected"
+    return "pending"
 
 
 def _as_aware_utc(value: datetime) -> datetime:

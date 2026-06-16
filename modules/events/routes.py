@@ -7,7 +7,13 @@ from api.deps import require_roles
 from infrastructure.database.models import User
 from infrastructure.database.session import get_db
 from modules.events import service
-from modules.events.schemas import EventBasicResponse, EventCreateRequest, EventResponse, EventUpdateRequest
+from modules.events.schemas import (
+    EventAttendanceResponse,
+    EventBasicResponse,
+    EventCreateRequest,
+    EventResponse,
+    EventUpdateRequest,
+)
 
 router = APIRouter()
 
@@ -64,6 +70,15 @@ async def get_event_detail(
     _current_user=Depends(require_roles("admin", "reviewer")),
 ):
     return await service.get_event_detail(db=db, event_id=event_id)
+
+
+@router.get("/events/{event_id:int}/attendance", response_model=EventAttendanceResponse)
+async def get_event_attendance(
+    event_id: int,
+    db: AsyncSession = Depends(get_db),
+    _current_user=Depends(require_roles("admin", "reviewer")),
+):
+    return await service.get_event_attendance(db=db, event_id=event_id)
 
 
 @router.patch("/events/{event_id:int}", response_model=EventResponse)

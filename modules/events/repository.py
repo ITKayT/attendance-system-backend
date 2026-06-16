@@ -3,7 +3,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from infrastructure.database.models import Event
+from infrastructure.database.models import Employee, Event, RecognitionLog
 
 
 async def create_event_record(
@@ -30,6 +30,23 @@ async def create_event_record(
 async def get_event_record(db: AsyncSession, event_id: int) -> Event | None:
     result = await db.execute(select(Event).where(Event.id == event_id))
     return result.scalar_one_or_none()
+
+
+async def list_event_attendance_logs(
+    db: AsyncSession,
+    event_id: int,
+) -> list[tuple[RecognitionLog, str | None, str | None]]:
+    query = (
+        select(RecognitionLog, Employee.full_name, Employee.employee_code)
+        .outerjoin(Employee, Employee.id == RecognitionLog.employee_id)
+        .where(
+            RecognitionLog.event_id == event_id,
+            (RecognitionLog.employee_id.is_(None)) | (Employee.status != "deleted"),
+        )
+        .order_by(RecognitionLog.captured_at.asc(), RecognitionLog.id.asc())
+    )
+    result = await db.execute(query)
+    return list(result.all())
 
 
 async def list_event_records(
