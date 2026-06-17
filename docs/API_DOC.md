@@ -1324,6 +1324,43 @@ This document provides a comprehensive list of all API endpoints of the system, 
 *   **Authorization**: `admin`, `reviewer`
 *   **Response (200 OK)**: Returns event details response.
 
+### `GET /api/events/{event_id}/attendance`
+*   **Description**: Retrieve event attendance/view detail from recognition logs attached to the event.
+*   **Authorization**: `admin`, `reviewer`
+*   **Response (200 OK)**:
+    ```json
+    {
+      "event_id": 2,
+      "title": "Morning Check-In",
+      "description": "Daily event",
+      "starts_at": "2026-06-16T10:00:00Z",
+      "ends_at": "2026-06-16T12:00:00Z",
+      "is_active": true,
+      "total_logs": 3,
+      "total_recognized_employees": 2,
+      "present_count": 2,
+      "pending_count": 0,
+      "unknown_count": 1,
+      "rejected_count": 0,
+      "attendees": [
+        {
+          "id": 345,
+          "employee_id": 5,
+          "employee_name": "Nguyen Van A",
+          "employee_code": "EMP005",
+          "check_in_time": "2026-06-16T10:05:12Z",
+          "status": "present",
+          "result_label": "sure",
+          "final_label": "confirmed",
+          "top_score": 0.91,
+          "face_image_path": "recognition_logs/2026/06/16/image.jpg",
+          "face_image_url": "/static/recognition_logs/2026/06/16/image.jpg"
+        }
+      ]
+    }
+    ```
+*   **Status mapping**: `confirmed` logs are `present`; unresolved review logs are `pending`; unknown faces are `unknown`; rejected logs are `rejected`.
+
 ### `PATCH /api/events/{event_id}`
 *   **Description**: Update event schedule properties or status.
 *   **Authorization**: `admin`
@@ -1380,6 +1417,7 @@ GET    /api/events/upcoming-public
 GET    /api/events
 POST   /api/events
 GET    /api/events/{event_id}
+GET    /api/events/{event_id}/attendance
 PATCH  /api/events/{event_id}
 DELETE /api/events/{event_id}
 POST   /api/meetings
