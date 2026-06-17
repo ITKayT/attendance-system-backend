@@ -71,7 +71,7 @@ The detailed contract is in [API_DOC.md](./API_DOC.md). This file focuses on bui
 ## Role-Based UI
 
 - `admin`: show all admin screens.
-- `reviewer`: show Unknown Queue, Recognition Logs, Employee History when needed, and self-service.
+- `reviewer`: show Unknown Queue, Recognition Logs, Meetings (read-only), Employee History when needed, and self-service.
 - `employee`: show self-service only.
 
 ## Image Rendering

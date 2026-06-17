@@ -13,7 +13,7 @@ This document provides a comprehensive list of all API endpoints of the system, 
     Use the header `Authorization: Bearer <access_token>` for all protected routes.
 *   **Role-Based Access Control (RBAC)**:
     *   `admin`: Full access to all APIs (including camera configurations, employee CRUD, system settings, exports, and manual cleanup).
-    *   `reviewer`: Accesses endpoints related to the unrecognized face queue (`unknown-queue`), recognition logs (`recognition-logs`), viewing events, and personal self-service endpoints (`me`).
+    *   `reviewer`: Accesses endpoints related to the unrecognized face queue (`unknown-queue`), recognition logs (`recognition-logs`), viewing events, viewing meetings (read-only), and personal self-service endpoints (`me`).
     *   `employee`: Accesses personal self-service endpoints (`me` profile, password, notifications, meeting check-in/out, and viewing their own attendance history).
 
 ---
@@ -501,7 +501,7 @@ This document provides a comprehensive list of all API endpoints of the system, 
 
 ### `GET /api/meetings`
 *   **Description**: List scheduled/running/completed meetings.
-*   **Authorization**: `admin`
+*   **Authorization**: `admin`, `reviewer`
 *   **Query Parameters**:
     *   `date_from` (Date, Optional)
     *   `date_to` (Date, Optional)
@@ -542,7 +542,7 @@ This document provides a comprehensive list of all API endpoints of the system, 
 
 ### `GET /api/meetings/{meeting_id}`
 *   **Description**: Get detailed info and participant list of a meeting.
-*   **Authorization**: `admin`
+*   **Authorization**: `admin`, `reviewer`
 *   **Response (200 OK)**: Returns detailed meeting structure (identical to `POST /api/meetings`).
 
 ### `PATCH /api/meetings/{meeting_id}`
@@ -603,7 +603,7 @@ This document provides a comprehensive list of all API endpoints of the system, 
 
 ### `GET /api/meetings/{meeting_id}/attendance`
 *   **Description**: Get live attendance summary stats and participant status detail list.
-*   **Authorization**: `admin`
+*   **Authorization**: `admin`, `reviewer`
 *   **Response (200 OK)**:
     ```json
     {

@@ -34,7 +34,7 @@ async def list_meetings(
     date_to: date | None = Query(default=None),
     status: str | None = None,
     db: AsyncSession = Depends(get_db),
-    _current_user=Depends(require_roles("admin")),
+    _current_user=Depends(require_roles("admin", "reviewer")),
 ):
     return await service.list_meetings(db=db, date_from=date_from, date_to=date_to, status=status)
 
@@ -52,7 +52,7 @@ async def list_active_public_meetings(
 async def get_meeting_detail(
     meeting_id: int,
     db: AsyncSession = Depends(get_db),
-    _current_user=Depends(require_roles("admin")),
+    _current_user=Depends(require_roles("admin", "reviewer")),
 ):
     return await service.get_meeting_detail(db=db, meeting_id=meeting_id)
 
@@ -110,7 +110,7 @@ async def remove_meeting_participant(
 async def get_meeting_attendance(
     meeting_id: int,
     db: AsyncSession = Depends(get_db),
-    _current_user=Depends(require_roles("admin")),
+    _current_user=Depends(require_roles("admin", "reviewer")),
 ):
     return await service.get_meeting_attendance(db=db, meeting_id=meeting_id)
 

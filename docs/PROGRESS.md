@@ -1,6 +1,10 @@
 # PROGRESS
 
 ## Current / Completed
+- Mở quyền xem (read-only) cho role `reviewer` đối với các API Meetings:
+  - Cập nhật decorator `require_roles("admin")` thành `require_roles("admin", "reviewer")` cho 3 API: `GET /api/meetings`, `GET /api/meetings/{meeting_id}`, và `GET /api/meetings/{meeting_id}/attendance`.
+  - Giữ nguyên các API ghi (POST/PATCH/DELETE) và quản lý người tham gia chỉ dành cho `admin`.
+  - Đồng bộ hóa tài liệu kỹ thuật `docs/API_DOC.md` và hướng dẫn giao diện `docs/FE_guide.md` để bổ sung quyền này cho `reviewer`.
 - Bổ sung cột `meeting_id` cho logs và unknown queue tương tự như events:
   - Tạo file migration database thông qua Alembic (`20260616_96f1f6e2aad2_add_meeting_id_to_logs_and_queue.py`) và thực hiện upgrade để thêm cột `meeting_id` cho bảng `recognition_logs` và `unknown_queue`.
   - Cập nhật các DB Models (`RecognitionLog`, `UnknownQueue`, `Meeting`) để khai báo cột và liên kết khóa ngoại.
@@ -95,6 +99,7 @@
   - Set `alembic_version` to `d1e2f3a4b5c6`.
 
 ## Key Decisions
+- Reviewer được cấp quyền read-only đối với các API Meetings để hỗ trợ việc xem dữ liệu trên giao diện `/admin/meetings` mà không có quyền thay đổi dữ liệu (tạo/sửa/xóa).
 - Event is not Meeting and does not have members; it only records who appeared during the selected event.
 - Tablet does not need authentication for recognition and recent-log display.
 - Camera management remains as metadata/filter context only; current recognition no longer blocks on camera active status.
