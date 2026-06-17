@@ -25,6 +25,7 @@ Current backend flow:
 |   |-- auth/
 |   |-- cameras/
 |   |-- attendance/
+|   |-- confirm/
 |   |-- dashboard/
 |   |-- events/
 |   |-- export/
@@ -66,7 +67,8 @@ Current backend flow:
 - `modules.auth.routes` at `/api/auth/*`
 - `modules.cameras.routes` at `/api/cameras/*`
 - `modules.attendance.routes` at `/api/attendance/*` and `/api/me/attendance`
-- `modules.recognition.routes` at `/api/recognition` and `/api/recognition/confirm`
+- `modules.recognition.routes` at `/api/recognition`
+- `modules.confirm.routes` at `/api/recognition/confirm`
 - `modules.me.routes` at `/api/me/*`, including self-service meeting check-in/check-out/absence-request
 - `modules.notifications.routes` at `/api/me/notifications/*`
 - `modules.events.routes` at `/api/events/*`
@@ -87,6 +89,7 @@ Domain routes call their matching service modules directly:
 - `modules.cameras.routes` -> `modules.cameras.service`
 - `modules.attendance.routes` -> `modules.attendance.service`
 - `modules.recognition.routes` -> `modules.recognition.service`
+- `modules.confirm.routes` -> `modules.confirm.service`
 - `modules.me.routes` -> `modules.me.service` and `modules.meetings.service`
 - `modules.notifications.routes` -> `modules.notifications.service`
 - `modules.events.routes` -> `modules.events.service`
@@ -123,6 +126,7 @@ Current recognition flow:
 4. `ai_server.embedder` detects faces, extracts embeddings, and computes quality.
 5. `modules.recognition.sure_handler`, `review_handler`, or `unknown_handler` handles the result based on confidence.
 6. `modules.recognition.runtime_store` stores temporary vectors in memory between `/api/recognition` and `/api/recognition/confirm`.
+7. `modules.confirm.service` finalizes the recognition log and applies confirm side effects for employee vector upsert, meeting check-in, event attendance, or unknown queue.
 
 ## Infrastructure
 

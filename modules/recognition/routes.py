@@ -4,10 +4,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from infrastructure.ai_client import AIClientError
 from infrastructure.database.session import get_db
 from modules.recognition import service
-from modules.recognition.schemas import ConfirmRequest, ConfirmResponse, RecognizeResponse
+from modules.recognition.schemas import RecognizeResponse
 
 recognize_router = APIRouter()
-confirm_router = APIRouter()
 
 
 @recognize_router.post("/recognition", response_model=RecognizeResponse)
@@ -60,11 +59,3 @@ def _first_non_empty(*values: str | None) -> str | None:
         if value and value.strip():
             return value.strip()
     return None
-
-
-@confirm_router.post("/recognition/confirm", response_model=ConfirmResponse)
-async def confirm_recognition(
-    req: ConfirmRequest,
-    db: AsyncSession = Depends(get_db),
-):
-    return await service.confirm_recognition(db=db, req=req)

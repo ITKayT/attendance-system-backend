@@ -4,6 +4,7 @@ from modules.auth.routes import router as auth_router
 from modules.attendance.routes import router as attendance_router
 from modules.cameras.routes import router as cameras_router
 from modules.cleanup.routes import router as cleanup_router
+from modules.confirm.routes import router as confirm_router
 from modules.dashboard.routes import router as dashboard_router
 from modules.employees.routes import router as employees_router
 from modules.events.routes import router as events_router
@@ -11,7 +12,7 @@ from modules.export.routes import router as export_router
 from modules.me.routes import router as me_router
 from modules.meetings.routes import router as meetings_router
 from modules.notifications.routes import router as notifications_router
-from modules.recognition.routes import confirm_router, recognize_router
+from modules.recognition.routes import recognize_router
 from modules.recognition_logs.routes import router as recognition_logs_router
 from modules.settings.routes import router as settings_router
 from modules.unknown_queue.routes import router as unknown_queue_router
