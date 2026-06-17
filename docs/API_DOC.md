@@ -152,11 +152,13 @@ This document provides a comprehensive list of all API endpoints of the system, 
       "recognition_log_id": 103,
       "action": "review_choose",
       "employee_id": 8,
-      "meeting_id": 1
+      "meeting_id": 1,
+      "event_id": 2
     }
     ```
     *   Valid `action` values: `sure_ok`, `sure_wrong_choose`, `sure_wrong_no_match`, `review_correct`, `review_choose`, `review_no_match`.
     *   If `meeting_id` is sent (or if it is omitted but already stored within the recognition log's `meeting_id` field), it triggers check-in for that meeting and automatically adds the employee as a participant if they are not in the list.
+    *   If `event_id` is sent (or if it is omitted but already stored within the recognition log's `event_id` field), the confirmed log is attached to that event. Event attendance is derived from confirmed recognition logs.
 *   **Response (200 OK)**:
     ```json
     {
