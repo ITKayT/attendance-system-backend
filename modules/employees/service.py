@@ -1,14 +1,16 @@
+import uuid
+
 from fastapi import HTTPException, UploadFile
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from infrastructure.vector_db.qdrant_client import delete_vectors, set_vector_active, set_vectors_active
+from core.security import hash_password
+from infrastructure.vector_db.qdrant_client import delete_vectors, set_vectors_active
 from modules.admin.schemas import AdminActionResponse, EmployeeListItemResponse, EmployeeVectorItemResponse
 from modules.employees import repository
 from modules.employees import support
 from modules.users import repository as users_repository
-from modules.users import service as users_service
-from storage.image_store import build_image_url, save_avatar_image
+from storage.image_store import build_image_url, delete_image, save_avatar_image
 
 
 async def list_employees(
@@ -16,7 +18,20 @@ async def list_employees(
     status_filter: str | None = None,
 ) -> list[EmployeeListItemResponse]:
     """Lay danh sach nhan vien kem avatar va so vector active."""
+    if status_filter is not None and status_filter not in {"active", "inactive"}:
+        raise HTTPException(status_code=400, detail="status chi ho tro active hoac inactive")
+
     rows = await repository.list_employee_records(db, status=status_filter)
+    return _build_employee_list_response(rows)
+
+
+async def list_active_public_employees(db: AsyncSession) -> list[EmployeeListItemResponse]:
+    """Lay danh sach nhan vien active cho man tablet chon lai nguoi dung."""
+    rows = await repository.list_employee_records(db, status="active")
+    return _build_employee_list_response(rows)
+
+
+def _build_employee_list_response(rows) -> list[EmployeeListItemResponse]:
     return [
         EmployeeListItemResponse(
             id=employee.id,
@@ -118,8 +133,11 @@ async def update_employee_avatar(
     employee = await repository.get_employee_record(db, emp_id)
     if not employee:
         raise HTTPException(status_code=404, detail="Khong tim thay nhan vien")
+    if employee.status == "deleted":
+        raise HTTPException(status_code=400, detail="Nhan vien da bi xoa/anonymize")
 
     avatar_bytes = await support.read_required_file(upload_file=avatar, field_name="avatar")
+    await delete_image(employee.avatar_path)
     employee.avatar_path = await save_avatar_image(
         image_bytes=avatar_bytes,
         employee_id=employee.id,
@@ -138,6 +156,8 @@ async def add_employee_vectors(
     employee = await repository.get_employee_record(db, emp_id)
     if not employee:
         raise HTTPException(status_code=404, detail="Khong tim thay nhan vien")
+    if employee.status == "deleted":
+        raise HTTPException(status_code=400, detail="Nhan vien da bi xoa/anonymize")
 
     clean_vector_files = support.normalize_upload_files(files=vector_images)
     if not clean_vector_files:
@@ -157,13 +177,14 @@ async def add_employee_vectors(
 
 
 async def delete_employee_vector(db: AsyncSession, emp_id: int, vec_id: int) -> bool:
-    """Xoa mem mot vector cua nhan vien va tat point tuong ung trong Qdrant."""
+    """Xoa han mot vector cua nhan vien va point tuong ung trong Qdrant."""
     vector = await repository.get_employee_vector_record(db, emp_id, vec_id)
     if not vector:
         raise HTTPException(status_code=404, detail="Khong tim thay vector")
 
-    vector.is_active = False
-    set_vector_active(vector.qdrant_point_id, False)
+    delete_vectors([vector.qdrant_point_id])
+    await delete_image(vector.source_image_path)
+    await db.delete(vector)
     await db.commit()
     return True
 
@@ -173,6 +194,8 @@ async def deactivate_employee(db: AsyncSession, emp_id: int) -> AdminActionRespo
     employee = await repository.get_employee_record(db, emp_id)
     if not employee:
         raise HTTPException(status_code=404, detail="Khong tim thay nhan vien")
+    if employee.status == "deleted":
+        raise HTTPException(status_code=400, detail="Nhan vien da bi xoa/anonymize")
 
     linked_user = await users_repository.get_user_by_employee_id(db, emp_id)
     vectors = await repository.get_employee_vector_records(db, emp_id, include_inactive=True)
@@ -197,6 +220,8 @@ async def reactivate_employee(db: AsyncSession, emp_id: int) -> AdminActionRespo
     employee = await repository.get_employee_record(db, emp_id)
     if not employee:
         raise HTTPException(status_code=404, detail="Khong tim thay nhan vien")
+    if employee.status == "deleted":
+        raise HTTPException(status_code=400, detail="Nhan vien da bi xoa/anonymize, khong the kich hoat lai")
 
     linked_user = await users_repository.get_user_by_employee_id(db, emp_id)
     vectors = await repository.get_employee_vector_records(db, emp_id, include_inactive=True)
@@ -216,24 +241,41 @@ async def reactivate_employee(db: AsyncSession, emp_id: int) -> AdminActionRespo
     return AdminActionResponse(success=True, message="Da kich hoat lai nhan vien")
 
 
-async def permanently_delete_employee(db: AsyncSession, emp_id: int) -> AdminActionResponse:
-    """Xoa han nhan vien, toan bo vector, point Qdrant va account lien ket neu co."""
-    employee = await repository.get_employee_record(db, emp_id)
+async def anonymize_employee(db: AsyncSession, emp_id: int) -> AdminActionResponse:
+    """Anonymize nhan vien, giu ID/FK lich su va xoa du lieu sinh trac."""
+    employee = await repository.get_employee_record(db, emp_id, include_deleted=True)
     if not employee:
         raise HTTPException(status_code=404, detail="Khong tim thay nhan vien")
+    if employee.status == "deleted":
+        return AdminActionResponse(success=True, message="Nhan vien da duoc anonymize truoc do")
 
     linked_user = await users_repository.get_user_by_employee_id(db, emp_id)
     vectors = await repository.get_employee_vector_records(db, emp_id, include_inactive=True)
     point_ids = [vector.qdrant_point_id for vector in vectors]
 
     delete_vectors(point_ids)
-    await repository.clear_employee_links_in_logs(db, emp_id)
+    for vector in vectors:
+        await delete_image(vector.source_image_path)
     await repository.delete_face_vectors_by_employee_id(db, emp_id)
 
-    if linked_user:
-        await users_service.cleanup_user_links_before_delete(db=db, user=linked_user)
-        await db.delete(linked_user)
+    logs = await repository.list_recognition_logs_by_employee_id(db, emp_id)
+    for log_entry in logs:
+        await delete_image(log_entry.face_image_path)
+        log_entry.face_image_path = None
 
-    await db.delete(employee)
+    await delete_image(employee.avatar_path)
+    employee.full_name = f"Deleted Employee #{employee.id}"
+    employee.employee_code = f"deleted_emp_{employee.id}_{uuid.uuid4().hex[:12]}"
+    employee.avatar_path = None
+    employee.status = "deleted"
+    employee.metadata_ = {}
+
+    if linked_user:
+        linked_user.username = f"deleted_user_{linked_user.id}_{uuid.uuid4().hex[:12]}"
+        linked_user.email = None
+        linked_user.password_hash = hash_password(uuid.uuid4().hex)
+        linked_user.role = "employee"
+        linked_user.is_active = False
+
     await db.commit()
-    return AdminActionResponse(success=True, message="Da xoa han nhan vien")
+    return AdminActionResponse(success=True, message="Da anonymize nhan vien", employee_id=employee.id)

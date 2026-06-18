@@ -10,7 +10,7 @@ from infrastructure.database.models import AttendanceRecord, Camera, Employee, R
 
 async def count_employees(db: AsyncSession) -> int:
     """Đếm tổng số nhân viên."""
-    query = select(func.count()).select_from(Employee)
+    query = select(func.count()).select_from(Employee).where(Employee.status != "deleted")
     result = await db.execute(query)
     return int(result.scalar() or 0)
 
@@ -20,7 +20,10 @@ async def count_attendance_today(db: AsyncSession, target_date: date) -> int:
     query = (
         select(func.count())
         .select_from(AttendanceRecord)
-        .where(AttendanceRecord.date == target_date, AttendanceRecord.status != "absent")
+        .where(
+            AttendanceRecord.date == target_date,
+            AttendanceRecord.status.notin_(["absent", "excused"]),
+        )
     )
     result = await db.execute(query)
     return int(result.scalar() or 0)
@@ -49,7 +52,7 @@ async def list_attendance_trend(
     db: AsyncSession,
     date_from: date,
     date_to: date,
-) -> list[tuple[date, int, int, int, int, int]]:
+) -> list[tuple[date, int, int, int, int, int, int]]:
     """Lấy thống kê điểm danh theo ngày."""
     query = (
         select(
@@ -59,6 +62,7 @@ async def list_attendance_trend(
             func.sum(case((AttendanceRecord.status == "absent", 1), else_=0)),
             func.sum(case((AttendanceRecord.status == "early_leave", 1), else_=0)),
             func.sum(case((AttendanceRecord.status == "half_day", 1), else_=0)),
+            func.sum(case((AttendanceRecord.status == "excused", 1), else_=0)),
         )
         .where(AttendanceRecord.date >= date_from, AttendanceRecord.date <= date_to)
         .group_by(AttendanceRecord.date)

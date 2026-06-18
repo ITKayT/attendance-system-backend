@@ -21,6 +21,7 @@ class AttendanceTrendItem(BaseModel):
     absent: int
     early_leave: int
     half_day: int
+    excused: int
 
 
 class AttendanceTrendResponse(BaseModel):

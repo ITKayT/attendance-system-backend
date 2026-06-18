@@ -15,6 +15,8 @@ class RuntimeSettings:
     upsert_min_vecs: int
     dedup_threshold: float
     image_retention_days: int
+    recognition_log_cooldown_minutes: int
+    event_tablet_lookahead_minutes: int
 
 
 SETTING_DEFINITIONS: dict[str, tuple[str, type]] = {
@@ -25,6 +27,8 @@ SETTING_DEFINITIONS: dict[str, tuple[str, type]] = {
     "upsert_min_vecs": ("UPSERT_MIN_VECS", int),
     "dedup_threshold": ("DEDUP_THRESHOLD", float),
     "image_retention_days": ("IMAGE_RETENTION_DAYS", int),
+    "recognition_log_cooldown_minutes": ("RECOGNITION_LOG_COOLDOWN_MINUTES", int),
+    "event_tablet_lookahead_minutes": ("EVENT_TABLET_LOOKAHEAD_MINUTES", int),
 }
 
 
@@ -37,6 +41,8 @@ def get_default_runtime_settings() -> RuntimeSettings:
         upsert_min_vecs=settings.UPSERT_MIN_VECS,
         dedup_threshold=settings.DEDUP_THRESHOLD,
         image_retention_days=settings.IMAGE_RETENTION_DAYS,
+        recognition_log_cooldown_minutes=settings.RECOGNITION_LOG_COOLDOWN_MINUTES,
+        event_tablet_lookahead_minutes=settings.EVENT_TABLET_LOOKAHEAD_MINUTES,
     )
 
 

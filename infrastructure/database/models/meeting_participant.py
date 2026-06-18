@@ -15,8 +15,11 @@ class MeetingParticipant(Base):
     status = Column(String(20), default="invited", nullable=False)
     check_in_time = Column(DateTime(timezone=True), nullable=True)
     check_in_log_id = Column(Integer, ForeignKey("recognition_logs.id"), nullable=True)
+    check_out_time = Column(DateTime(timezone=True), nullable=True)
+    check_out_log_id = Column(Integer, ForeignKey("recognition_logs.id"), nullable=True)
     note = Column(Text, nullable=True)
 
     meeting = relationship("Meeting", back_populates="participants")
     employee = relationship("Employee", back_populates="meeting_participants")
-    check_in_log = relationship("RecognitionLog")
+    check_in_log = relationship("RecognitionLog", foreign_keys=[check_in_log_id])
+    check_out_log = relationship("RecognitionLog", foreign_keys=[check_out_log_id])

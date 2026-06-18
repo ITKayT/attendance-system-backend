@@ -30,3 +30,5 @@ class Meeting(Base):
     )
     camera = relationship("Camera", back_populates="meetings")
     creator = relationship("User", back_populates="created_meetings")
+    recognition_logs = relationship("RecognitionLog", back_populates="meeting")
+    unknown_queue_items = relationship("UnknownQueue", back_populates="meeting")

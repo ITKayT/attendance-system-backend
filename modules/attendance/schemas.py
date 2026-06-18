@@ -3,6 +3,24 @@ from datetime import date, datetime
 from pydantic import BaseModel, Field
 
 
+class AttendanceMeetingInfo(BaseModel):
+    """Schema thông tin cuộc họp đã điểm danh trong ngày."""
+
+    id: int
+    title: str
+    check_in_time: datetime | None = None
+    check_out_time: datetime | None = None
+    status: str
+
+
+class AttendanceEventInfo(BaseModel):
+    """Schema thông tin sự kiện đã điểm danh trong ngày."""
+
+    id: int
+    title: str
+    check_in_time: datetime
+
+
 class AttendanceListItemResponse(BaseModel):
     """Schema dòng điểm danh hiển thị cho danh sách."""
 
@@ -15,6 +33,8 @@ class AttendanceListItemResponse(BaseModel):
     status: str
     work_hours: float | None = None
     note: str | None = None
+    meetings: list[AttendanceMeetingInfo] = []
+    events: list[AttendanceEventInfo] = []
 
 
 class AttendanceStatsResponse(BaseModel):
@@ -24,6 +44,7 @@ class AttendanceStatsResponse(BaseModel):
     present_count: int
     late_count: int
     absent_count: int
+    excused_count: int
     on_time_count: int
     early_leave_count: int
     half_day_count: int
@@ -53,3 +74,17 @@ class AttendanceExportRequest(BaseModel):
     employee_id: int | None = None
     status: str | None = None
     format: str = Field(default="csv", min_length=1)
+
+
+class AttendanceAbsenceRequest(BaseModel):
+    """Schema yêu cầu báo vắng có phép cho điểm danh hàng ngày."""
+
+    date: date
+    reason: str = Field(min_length=1, max_length=500)
+
+
+class AttendanceUpdateNoteRequest(BaseModel):
+    """Schema admin cập nhật trạng thái/ghi chú điểm danh."""
+
+    status: str | None = None
+    note: str | None = None

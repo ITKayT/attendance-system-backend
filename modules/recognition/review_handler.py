@@ -15,17 +15,22 @@ async def handle(
     face_quality: float,
     image_bytes: bytes,
     camera_id: int | str | None,
+    event_id: int | None = None,
+    meeting_id: int | None = None,
+    cooldown_minutes: int = 0,
 ) -> dict[str, Any]:
-    image_path = await save_recognition_log_image(image_bytes)
-
     emp_id = top_candidate["employee_id"]
     top_score = top_candidate["score"]
 
     if isinstance(camera_id, str):
         camera_id = int(camera_id)
 
+    image_path = await save_recognition_log_image(image_bytes)
+
     log_entry = RecognitionLog(
         camera_id=camera_id,
+        event_id=event_id,
+        meeting_id=meeting_id,
         face_image_path=image_path,
         result_label="review",
         top_score=top_score,
@@ -53,4 +58,5 @@ async def handle(
         "score": top_score,
         "candidates": candidates,
         "recognition_log_id": log_entry.id,
+        "log_saved": True,
     }

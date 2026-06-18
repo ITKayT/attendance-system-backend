@@ -20,6 +20,7 @@ class RecognitionLogsExportRequest(BaseModel):
     date_to: date | None = None
     employee_id: int | None = None
     camera_id: int | None = None
+    event_id: int | None = None
     result_label: str | None = None
     final_label: str | None = None
     format: str = Field(default="csv", min_length=1)

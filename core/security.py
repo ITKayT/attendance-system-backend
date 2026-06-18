@@ -24,14 +24,31 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
     )
 
 
+def create_token(data: dict, expires_delta: timedelta, token_type: str) -> str:
+    """Tạo JWT token."""
+    to_encode = data.copy()
+    expire = datetime.now(timezone.utc) + expires_delta
+    to_encode.update({"exp": expire, "type": token_type})
+    return jwt.encode(to_encode, settings.SECRET_KEY, algorithm=ALGORITHM)
+
+
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
     """Tạo JWT access token."""
-    to_encode = data.copy()
-    expire = datetime.now(timezone.utc) + (
-        expires_delta or timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
+    return create_token(
+        data=data,
+        expires_delta=expires_delta
+        or timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES),
+        token_type="access",
     )
-    to_encode.update({"exp": expire})
-    return jwt.encode(to_encode, settings.SECRET_KEY, algorithm=ALGORITHM)
+
+
+def create_refresh_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
+    """Tạo JWT refresh token."""
+    return create_token(
+        data=data,
+        expires_delta=expires_delta or timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS),
+        token_type="refresh",
+    )
 
 
 def decode_token(token: str) -> Optional[dict]:
@@ -46,6 +63,8 @@ def parse_token_data(token: str) -> Optional[TokenData]:
     """Chuyển JWT token thành dữ liệu người dùng tối thiểu để dùng cho dependency auth."""
     payload = decode_token(token)
     if not payload:
+        return None
+    if payload.get("type", "access") != "access":
         return None
 
     employee_id = payload.get("employee_id")

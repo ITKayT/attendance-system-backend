@@ -11,10 +11,12 @@ from infrastructure.database.models import User
 from infrastructure.database.session import get_db
 from modules.attendance import service
 from modules.attendance.schemas import (
+    AttendanceAbsenceRequest,
     AttendanceExportRequest,
     AttendanceListItemResponse,
     AttendanceReportResponse,
     AttendanceTodaySummaryResponse,
+    AttendanceUpdateNoteRequest,
 )
 
 router = APIRouter()
@@ -127,3 +129,34 @@ async def export_attendance(
     filename = f"attendance_export.{export_format}"
     headers = {"Content-Disposition": f"attachment; filename={filename}"}
     return Response(content=content, media_type="text/csv", headers=headers)
+
+
+@router.post("/me/attendance/absence-request", response_model=AttendanceListItemResponse)
+async def request_absence(
+    payload: AttendanceAbsenceRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Nhân viên tự báo vắng có phép cho một ngày."""
+    return await service.request_absence(
+        db=db,
+        current_user=current_user,
+        target_date=payload.date,
+        reason=payload.reason,
+    )
+
+
+@router.patch("/attendance/{record_id}", response_model=AttendanceListItemResponse)
+async def admin_update_attendance(
+    record_id: int,
+    payload: AttendanceUpdateNoteRequest,
+    db: AsyncSession = Depends(get_db),
+    _current_user: User = Depends(require_roles("admin")),
+):
+    """Admin cập nhật trạng thái hoặc ghi chú bản ghi điểm danh."""
+    return await service.admin_update_attendance(
+        db=db,
+        record_id=record_id,
+        status=payload.status,
+        note=payload.note,
+    )

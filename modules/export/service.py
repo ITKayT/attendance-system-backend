@@ -5,10 +5,10 @@ import io
 from datetime import date, datetime, time, timedelta
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from infrastructure.database.models import AttendanceRecord, Employee, RecognitionLog
+from infrastructure.database.models import AttendanceRecord, Employee, Event, RecognitionLog
 from modules.export.schemas import AttendanceExportRequest, EmployeesExportRequest, RecognitionLogsExportRequest
 
 
@@ -19,6 +19,7 @@ async def export_attendance(db: AsyncSession, payload: AttendanceExportRequest) 
     query = (
         select(AttendanceRecord, Employee.full_name)
         .join(Employee, Employee.id == AttendanceRecord.employee_id)
+        .where(Employee.status != "deleted")
         .order_by(AttendanceRecord.date.desc(), AttendanceRecord.id.desc())
     )
 
@@ -73,8 +74,10 @@ async def export_recognition_logs(db: AsyncSession, payload: RecognitionLogsExpo
     _ensure_csv(payload.format)
 
     query = (
-        select(RecognitionLog, Employee.full_name)
+        select(RecognitionLog, Employee.full_name, Event.title)
         .outerjoin(Employee, Employee.id == RecognitionLog.employee_id)
+        .outerjoin(Event, Event.id == RecognitionLog.event_id)
+        .where(or_(RecognitionLog.employee_id.is_(None), Employee.status != "deleted"))
         .order_by(RecognitionLog.captured_at.desc(), RecognitionLog.id.desc())
     )
 
@@ -89,6 +92,8 @@ async def export_recognition_logs(db: AsyncSession, payload: RecognitionLogsExpo
         conditions.append(RecognitionLog.employee_id == payload.employee_id)
     if payload.camera_id is not None:
         conditions.append(RecognitionLog.camera_id == payload.camera_id)
+    if payload.event_id is not None:
+        conditions.append(RecognitionLog.event_id == payload.event_id)
     if payload.result_label:
         conditions.append(RecognitionLog.result_label == payload.result_label)
     if payload.final_label:
@@ -103,6 +108,8 @@ async def export_recognition_logs(db: AsyncSession, payload: RecognitionLogsExpo
         "id",
         "captured_at",
         "camera_id",
+        "event_id",
+        "event_title",
         "employee_id",
         "employee_name",
         "result_label",
@@ -112,12 +119,14 @@ async def export_recognition_logs(db: AsyncSession, payload: RecognitionLogsExpo
     buffer = io.StringIO()
     writer = csv.writer(buffer)
     writer.writerow(header)
-    for record, employee_name in rows:
+    for record, employee_name, event_title in rows:
         writer.writerow(
             [
                 record.id,
                 record.captured_at.isoformat() if record.captured_at else "",
                 record.camera_id or "",
+                record.event_id or "",
+                event_title or "",
                 record.employee_id or "",
                 employee_name or "",
                 record.result_label or "",
@@ -132,7 +141,7 @@ async def export_employees(db: AsyncSession, payload: EmployeesExportRequest) ->
     """Xuất danh sách nhân viên ra CSV."""
     _ensure_csv(payload.format)
 
-    query = select(Employee).order_by(Employee.id.asc())
+    query = select(Employee).where(Employee.status != "deleted").order_by(Employee.id.asc())
     if payload.status:
         query = query.where(Employee.status == payload.status)
     result = await db.execute(query)

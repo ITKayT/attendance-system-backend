@@ -1,21 +1,6 @@
 from pydantic import BaseModel
 
 
-class ConfirmRequest(BaseModel):
-    """Schema nhan du lieu confirm tu FE, gom action va employee_id neu can."""
-
-    recognition_log_id: int
-    action: str
-    employee_id: int | None = None
-
-
-class ConfirmResponse(BaseModel):
-    """Schema tra ket qua confirm don gian cho FE."""
-
-    success: bool
-    message: str | None = None
-
-
 class Candidate(BaseModel):
     """Schema ung vien goi y cho FE chon lai khi can review."""
 
@@ -30,6 +15,20 @@ class EmployeeBasic(BaseModel):
     full_name: str
 
 
+class EventBasic(BaseModel):
+    """Schema thong tin event dang active cho tablet popup."""
+
+    id: int
+    title: str
+
+
+class MeetingBasic(BaseModel):
+    """Schema thong tin meeting dang active cho tablet popup."""
+
+    id: int
+    title: str
+
+
 class RecognizeResponse(BaseModel):
     """Schema ket qua nhan dien khuon mat tra ve tu API recognize."""
 
@@ -38,3 +37,12 @@ class RecognizeResponse(BaseModel):
     employee: EmployeeBasic | None = None
     score: float | None = None
     candidates: list[Candidate] | None = None
+    auto_attendance: bool | None = None
+    auto_meeting_checkin: int | None = None
+    event_id: int | None = None
+    event: EventBasic | None = None
+    meeting_id: int | None = None
+    meeting: MeetingBasic | None = None
+    log_saved: bool | None = None
+    live_score: float | None = None
+    spoof_score: float | None = None

@@ -22,9 +22,27 @@ class Settings(BaseSettings):
     BACKEND_CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"
     BACKEND_CORS_ORIGIN_REGEX: str = ""
 
+    # Email / SMTP
+    EMAIL_ENABLED: bool = False
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USERNAME: str | None = None
+    SMTP_PASSWORD: str | None = None
+    SMTP_FROM_EMAIL: str | None = None
+    SMTP_FROM_NAME: str = "Attendance System"
+    SMTP_USE_TLS: bool = True
+    SMTP_TIMEOUT_SECONDS: int = 10
+
     # Auth
     SECRET_KEY: str
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
+    REFRESH_TOKEN_EXPIRE_DAYS: int = 1
+
+    # AI server
+    AI_SERVER_HOST: str = "172.16.75.66"
+    AI_SERVER_EMBED_PORT: int = 8002
+    AI_SERVER_PREFIX: str = "/api/v1"
+    AI_SERVER_TIMEOUT: int = 10
 
     # Thresholds (Buffalo_L cosine similarity)
     SURE_THRESHOLD: float = 0.40     # similarity >= này + gap >= GAP_MIN → SURE
@@ -38,9 +56,13 @@ class Settings(BaseSettings):
     # Dedup unknown_queue
     DEDUP_THRESHOLD: float = 0.30    # similarity > này → cùng người, cập nhật bản ghi
 
+    RECOGNITION_LOG_COOLDOWN_MINUTES: int = 15
+    EVENT_TABLET_LOOKAHEAD_MINUTES: int = 60
+
     class Config:
         env_file = ".env"
         env_file_encoding = "utf-8"
+        extra = "ignore"
 
     @property
     def cors_origins(self) -> list[str]:

@@ -1,12 +1,11 @@
 fastapi
+httpx
 uvicorn[standard]
 sqlalchemy
 alembic
 asyncpg
 psycopg2-binary
 qdrant-client
-insightface
-onnxruntime
 opencv-python-headless
 numpy
 python-multipart

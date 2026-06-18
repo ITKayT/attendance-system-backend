@@ -11,6 +11,8 @@ class RecognitionLog(Base):
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     camera_id = Column(Integer, ForeignKey("cameras.id"), nullable=True)
+    event_id = Column(Integer, ForeignKey("events.id"), nullable=True)
+    meeting_id = Column(Integer, ForeignKey("meetings.id"), nullable=True)
     captured_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     face_image_path = Column(Text, nullable=True)
     result_label = Column(String(10), nullable=True)
@@ -21,5 +23,7 @@ class RecognitionLog(Base):
     resolved_by = Column(Integer, ForeignKey("users.id"), nullable=True)
 
     camera = relationship("Camera", back_populates="recognition_logs")
+    event = relationship("Event", back_populates="recognition_logs")
+    meeting = relationship("Meeting", back_populates="recognition_logs")
     employee = relationship("Employee", back_populates="recognition_logs")
     resolver = relationship("User", foreign_keys=[resolved_by], back_populates="resolved_logs")

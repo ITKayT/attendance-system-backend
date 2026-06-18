@@ -10,12 +10,38 @@ from modules.unknown_queue import repository
 from storage.image_store import build_image_url, copy_to_avatar
 
 
-async def list_unknown_queue(db: AsyncSession) -> list[UnknownQueueItemResponse]:
+async def list_unknown_queue(
+    db: AsyncSession,
+    event_id: int | None = None,
+    meeting_id: int | None = None,
+    event_scope: str | None = None,
+    default_event_only: bool = False,
+) -> list[UnknownQueueItemResponse]:
     """Lay du lieu unknown queue de admin hoac reviewer hien thi len giao dien."""
-    records = await repository.list_unknown_queue_records(db)
+    normalized_scope = event_scope
+    if default_event_only:
+        normalized_scope = "default"
+    if normalized_scope is not None and normalized_scope not in {"default", "inactive"}:
+        raise HTTPException(status_code=400, detail="event_scope chi ho tro default hoac inactive")
+    if (event_id is not None or meeting_id is not None) and normalized_scope is not None:
+        raise HTTPException(status_code=400, detail="Chi duoc dung event_id/meeting_id hoac event_scope, khong dung dong thoi")
+    if event_id is not None and meeting_id is not None:
+        raise HTTPException(status_code=400, detail="Chi duoc dung event_id hoac meeting_id, khong dung ca hai")
+
+    rows = await repository.list_unknown_queue_records(
+        db,
+        event_id=event_id,
+        meeting_id=meeting_id,
+        event_scope=normalized_scope,
+    )
     return [
         UnknownQueueItemResponse(
             id=record.id,
+            camera_id=record.camera_id,
+            event_id=record.event_id,
+            event_title=event_title,
+            meeting_id=record.meeting_id,
+            meeting_title=meeting_title,
             image_path=record.image_path,
             image_url=build_image_url(record.image_path),
             attempt_count=record.attempt_count,
@@ -23,7 +49,7 @@ async def list_unknown_queue(db: AsyncSession) -> list[UnknownQueueItemResponse]
             last_seen_at=record.last_seen_at,
             face_quality=record.face_quality,
         )
-        for record in records
+        for record, event_title, meeting_title in rows
     ]
 
 
@@ -103,6 +129,8 @@ async def assign_unknown_queue(
     employee = await employees_repository.get_employee_record(db, employee_id)
     if not employee:
         raise HTTPException(status_code=404, detail="Khong tim thay nhan vien")
+    if employee.status != "active":
+        raise HTTPException(status_code=400, detail="Chi duoc gan unknown queue cho nhan vien dang active")
 
     await employee_support.create_face_vector_from_existing_source(
         db=db,

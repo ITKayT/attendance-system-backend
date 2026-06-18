@@ -22,13 +22,21 @@ async def list_employee_records(
     )
     if status:
         query = query.where(Employee.status == status)
+    else:
+        query = query.where(Employee.status != "deleted")
 
     result = await db.execute(query)
     return list(result.all())
 
 
-async def get_employee_record(db: AsyncSession, emp_id: int) -> Employee | None:
+async def get_employee_record(
+    db: AsyncSession,
+    emp_id: int,
+    include_deleted: bool = False,
+) -> Employee | None:
     query = select(Employee).where(Employee.id == emp_id)
+    if not include_deleted:
+        query = query.where(Employee.status != "deleted")
     result = await db.execute(query)
     return result.scalar_one_or_none()
 
@@ -95,6 +103,12 @@ async def create_face_vector_record(
 
 async def delete_face_vectors_by_employee_id(db: AsyncSession, employee_id: int) -> None:
     await db.execute(delete(FaceVector).where(FaceVector.employee_id == employee_id))
+
+
+async def list_recognition_logs_by_employee_id(db: AsyncSession, employee_id: int) -> list[RecognitionLog]:
+    query = select(RecognitionLog).where(RecognitionLog.employee_id == employee_id)
+    result = await db.execute(query)
+    return list(result.scalars().all())
 
 
 async def clear_employee_links_in_logs(db: AsyncSession, employee_id: int) -> None:

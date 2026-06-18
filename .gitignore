@@ -26,3 +26,5 @@ face_database/
 .env
 storage/images/
 .agent/
+tests/
+docs/PROGRESS.md

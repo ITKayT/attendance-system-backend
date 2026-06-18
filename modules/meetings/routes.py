@@ -34,16 +34,25 @@ async def list_meetings(
     date_to: date | None = Query(default=None),
     status: str | None = None,
     db: AsyncSession = Depends(get_db),
-    _current_user=Depends(require_roles("admin")),
+    _current_user=Depends(require_roles("admin", "reviewer")),
 ):
     return await service.list_meetings(db=db, date_from=date_from, date_to=date_to, status=status)
+
+
+@router.get("/meetings/list-public", response_model=list[MeetingListItemResponse])
+async def list_active_public_meetings(
+    db: AsyncSession = Depends(get_db),
+):
+    """Lấy danh sách các cuộc họp đang/sắp hoạt động công khai để máy check-in hiển thị."""
+    return await service.list_active_public_meetings(db=db)
+
 
 
 @router.get("/meetings/{meeting_id}", response_model=MeetingDetailResponse)
 async def get_meeting_detail(
     meeting_id: int,
     db: AsyncSession = Depends(get_db),
-    _current_user=Depends(require_roles("admin")),
+    _current_user=Depends(require_roles("admin", "reviewer")),
 ):
     return await service.get_meeting_detail(db=db, meeting_id=meeting_id)
 
@@ -65,6 +74,16 @@ async def cancel_meeting(
     _current_user=Depends(require_roles("admin")),
 ):
     return await service.cancel_meeting(db=db, meeting_id=meeting_id)
+
+
+@router.post("/meetings/{meeting_id}/complete", response_model=MeetingActionResponse)
+async def complete_meeting(
+    meeting_id: int,
+    db: AsyncSession = Depends(get_db),
+    _current_user=Depends(require_roles("admin")),
+):
+    """Admin kết thúc meeting và finalize trạng thái absent."""
+    return await service.complete_meeting(db=db, meeting_id=meeting_id)
 
 
 @router.post("/meetings/{meeting_id}/participants", response_model=MeetingActionResponse)
@@ -91,6 +110,7 @@ async def remove_meeting_participant(
 async def get_meeting_attendance(
     meeting_id: int,
     db: AsyncSession = Depends(get_db),
-    _current_user=Depends(require_roles("admin")),
+    _current_user=Depends(require_roles("admin", "reviewer")),
 ):
     return await service.get_meeting_attendance(db=db, meeting_id=meeting_id)
+

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, File, Query, UploadFile, Form
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, Form
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.deps import get_current_user
@@ -11,6 +11,13 @@ from modules.me.schemas import (
     MyRecognitionLogItemResponse,
     SelfActionResponse,
 )
+from modules.meetings.schemas import (
+    MeetingAbsenceRequest,
+    MeetingActionResponse,
+    MeetingCheckinRequest,
+    MeetingCheckoutRequest,
+)
+from modules.meetings import service as meetings_service
 
 router = APIRouter()
 
@@ -64,3 +71,61 @@ async def get_my_recognition_logs_today(
         current_user=current_user,
         limit=limit,
     )
+
+
+@router.post("/meetings/{meeting_id}/checkin", response_model=MeetingActionResponse)
+async def my_meeting_checkin(
+    meeting_id: int,
+    payload: MeetingCheckinRequest | None = None,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Nhân viên tự check-in vào cuộc họp."""
+    if not current_user.employee_id:
+        raise HTTPException(status_code=400, detail="Tai khoan chua gan voi nhan vien")
+    note = payload.note if payload else None
+    return await meetings_service.checkin_participant(
+        db=db,
+        meeting_id=meeting_id,
+        employee_id=current_user.employee_id,
+        note=note,
+    )
+
+
+@router.post("/meetings/{meeting_id}/checkout", response_model=MeetingActionResponse)
+async def my_meeting_checkout(
+    meeting_id: int,
+    payload: MeetingCheckoutRequest | None = None,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Nhân viên tự check-out khỏi cuộc họp."""
+    if not current_user.employee_id:
+        raise HTTPException(status_code=400, detail="Tai khoan chua gan voi nhan vien")
+    note = payload.note if payload else None
+    return await meetings_service.checkout_participant(
+        db=db,
+        meeting_id=meeting_id,
+        employee_id=current_user.employee_id,
+        note=note,
+    )
+
+
+@router.post("/meetings/{meeting_id}/absence-request", response_model=MeetingActionResponse)
+async def my_meeting_absence_request(
+    meeting_id: int,
+    payload: MeetingAbsenceRequest | None = None,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Nhân viên tự xin vắng mặt có phép trước cuộc họp."""
+    if not current_user.employee_id:
+        raise HTTPException(status_code=400, detail="Tai khoan chua gan voi nhan vien")
+    note = payload.note if payload else None
+    return await meetings_service.request_absence(
+        db=db,
+        meeting_id=meeting_id,
+        employee_id=current_user.employee_id,
+        note=note,
+    )
+
