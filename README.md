@@ -1,93 +1,283 @@
-# backend
+# Face Recognition Attendance System Backend
 
+Backend for a face-recognition attendance system.
 
+Main stack:
+- FastAPI
+- PostgreSQL
+- Qdrant
+- InsightFace `buffalo_l`
+- SQLAlchemy + Alembic
+- JWT auth
 
-## Getting started
+## Quick Start With Docker
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+After cloning the project, Docker and Docker Compose are enough to run the app. However, please note that the backend relies on an external AI Server for face detection and embedding. You **must** configure the connection details in the `.env` file before running the services.
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
-
-## Add your files
-
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
-
+1. Clone the repository and navigate to the directory:
+```powershell
+git clone <repo-url>
+cd attendance-system
 ```
-cd existing_repo
-git remote add origin http://gitlab.local.hue-dev.top/intern-2026/attendance-system/backend.git
-git branch -M main
-git push -uf origin main
+
+2. Copy the configuration template:
+```powershell
+Copy-Item .env.example .env
 ```
 
-## Integrate with your tools
+3. Open the newly created `.env` file and configure your external AI server host and ports:
+```env
+AI_SERVER_HOST=172.16.75.66
+AI_SERVER_EMBED_PORT=8002
+```
 
-* [Set up project integrations](http://gitlab.local.hue-dev.top/intern-2026/attendance-system/backend/-/settings/integrations)
+4. Start the services using Docker Compose:
+```powershell
+docker compose up -d --build
+```
 
-## Collaborate with your team
+Docker Compose starts:
+- `api`: FastAPI backend at `http://127.0.0.1:8000`
+- `postgres`: PostgreSQL database `face_recognition`
+- `qdrant`: vector database
 
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+When the `api` container starts, `docker-entrypoint.sh` automatically runs database migrations:
+```powershell
+python -m alembic upgrade head
+```
 
-## Test and Deploy
+With Docker, you do not need to create the database, run migrations manually, or start Qdrant manually.
 
-Use the built-in continuous integration in GitLab.
+## Seed Test Data
 
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
+Seed data does not run with the server by default to avoid inserting test data unintentionally. Run it only when sample data is needed:
 
-***
+### Using Docker Compose:
+```powershell
+docker compose --profile seed run --rm seed
+```
 
-# Editing this README
+### Using Local Environment (Python):
+Make sure your virtual environment is activated, then run:
+```powershell
+python scripts/seed_test_data.py
+```
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+Then sign in with:
 
-## Suggestions for a good README
+```text
+username: admin
+password: admin123
+```
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+The seed currently creates or updates:
+- admin user: `admin` / `admin123`
+- employee users: `an`, `binh`, `chau` with password `employee123`
+- sample employees, camera, and recognition logs
+- `system_settings` from `.env` values
+- `face_vectors` in PostgreSQL and corresponding 512-d points in Qdrant
 
-## Name
-Choose a self-explaining name for your project.
+`scripts/seed_test_data.py` is only a small entrypoint. The seed logic is split under `scripts/seed_data/`:
+- `constants.py`: sample data and deterministic seed vectors
+- `upserts.py`: idempotent PostgreSQL/Qdrant upsert helpers
+- `runner.py`: seed execution order
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+See the detailed guide at [docs/SEED_DATA.md](docs/SEED_DATA.md).
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+## Check The Server
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+Health check:
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+```text
+http://127.0.0.1:8000/health
+```
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+Expected result:
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+```json
+{"status":"ok"}
+```
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+View backend logs:
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+```powershell
+docker compose logs -f api
+```
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+Stop containers:
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+```powershell
+docker compose down
+```
 
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+Rebuild after code or `.env` changes:
 
-## License
-For open source projects, say how it is licensed.
+```powershell
+docker compose up -d --build
+```
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+## `.env` Configuration
+
+Copy the example file before running:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+In Docker Compose, key variables are overridden so containers can connect to internal services:
+- `DATABASE_URL=postgresql+asyncpg://postgres:1@postgres:5432/face_recognition`
+- `QDRANT_URL=http://qdrant:6333`
+- `IMAGE_STORAGE_PATH=/app/storage/images`
+
+Common variables to adjust in `.env`:
+- `SECRET_KEY`
+- `BACKEND_CORS_ORIGINS`
+- `BACKEND_CORS_ORIGIN_REGEX`
+- recognition thresholds such as `SURE_THRESHOLD`, `REVIEW_LOW`, and `GAP_MIN`
+
+### CORS With ngrok
+
+By default, Docker Compose allows local origins and ngrok origins matching this regex:
+
+```env
+BACKEND_CORS_ORIGIN_REGEX=https://.*\.ngrok-free\.app|https://.*\.ngrok\.app
+```
+
+To lock CORS to a specific ngrok URL, edit `.env`:
+
+```env
+BACKEND_CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173,https://your-subdomain.ngrok-free.app
+BACKEND_CORS_ORIGIN_REGEX=
+```
+
+After changing `.env`, restart:
+
+```powershell
+docker compose up -d --build
+```
+
+## First Model Startup
+
+InsightFace downloads the `buffalo_l` model on first startup. This means:
+- the machine needs internet access
+- the first startup can be slower than usual
+- the model is cached in the Docker volume `insightface_cache`, so later startups are faster
+
+## Runtime Storage
+
+Runtime images are stored in the Docker volume `app_images`, mounted inside the container at:
+
+```text
+/app/storage/images
+```
+
+Image groups:
+- `recognition_logs`
+- `vector_sources`
+- `unknown_queue`
+- `avatars`
+
+Runtime image directories must not be committed to git.
+
+## Required Files In Git
+
+When someone pulls the repo, these files must already exist:
+- `requirements.txt`
+- `alembic.ini`
+- `db/migrations/env.py`
+- all files under `db/migrations/versions/`
+- `main.py`
+- `.env.example`
+- `Dockerfile`
+- `docker-compose.yml`
+- `docker-entrypoint.sh`
+- `scripts/bootstrap_admin.py`
+- `scripts/seed_test_data.py`
+- all files under `scripts/seed_data/`
+
+These ignored files and directories are intentionally ignored:
+- `.env`
+- `.venv/`
+- `storage/images/`
+- `__pycache__/`
+
+## Local Run Without Docker
+
+Docker is the recommended path. Run locally only when you need to debug Python directly on the host machine.
+
+Local requirements:
+- Python `3.11+`
+- PostgreSQL running (configure access credentials in `.env`)
+- Qdrant running (see run command below)
+- Access to an external AI server (configure `AI_SERVER_HOST` in `.env`)
+
+Basic commands:
+
+1. Create and activate a virtual environment:
+```powershell
+python -m venv .venv
+.\.venv\Scripts\activate
+```
+
+2. Install dependencies:
+```powershell
+python -m pip install --upgrade pip
+pip install -r requirements.txt
+```
+
+3. Copy configuration and update environment variables:
+```powershell
+Copy-Item .env.example .env
+# Open the .env file and update DATABASE_URL, QDRANT_URL, and AI_SERVER_HOST/PORT
+```
+
+4. Run database migrations:
+```powershell
+python -m alembic upgrade head
+```
+
+5. Bootstrap a new admin user (if not running the seed script):
+```powershell
+python scripts/bootstrap_admin.py --username admin --password admin123 --email admin@gmail.com
+```
+
+6. Start the development server:
+```powershell
+$env:PYTHONIOENCODING='utf-8'
+uvicorn main:app --reload
+```
+
+To run local Qdrant with Docker:
+
+```powershell
+docker run -d --name qdrant -p 6333:6333 qdrant/qdrant
+```
+
+## Verify Setup
+
+After starting the server (either via Docker or Local), you can test if the backend API is working and successfully communicating with the external AI Server.
+
+Ensure you have a test face image (e.g., `face.jpg`), then run the recognition test script:
+
+```powershell
+python scripts/test_recognition_api.py --image path/to/your/face.jpg
+```
+
+If successful, the API will return a JSON response containing the detected face metadata, confidence levels, or matching labels.
+
+## Repository Documentation
+
+- [docs/STRUCTURE.md](docs/STRUCTURE.md): project structure
+- [docs/SEED_DATA.md](docs/SEED_DATA.md): test data seed guide
+- [docs/DB_SCHEMA.md](docs/DB_SCHEMA.md): current database schema
+- [docs/API_DOC.md](docs/API_DOC.md): API contract for the frontend
+- [docs/FE_guide.md](docs/FE_guide.md): frontend implementation guide
+
+## Before Pushing
+
+Before pushing for others to pull:
+- do not commit `.env`
+- do not commit `.venv/`
+- do not commit `storage/images/`
+- commit new migration files under `db/migrations/versions/`
+- commit Docker config changes when startup or seed behavior changes

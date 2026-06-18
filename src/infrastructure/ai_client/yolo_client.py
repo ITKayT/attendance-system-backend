@@ -1,1 +1,0 @@
-# Call AI YOLO service

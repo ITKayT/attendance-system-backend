@@ -1,1 +1,0 @@
-# Event handlers (publish face detected)
